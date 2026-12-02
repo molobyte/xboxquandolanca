@@ -23,6 +23,8 @@ import { getPriceHistory, formatPrice } from '../lib/priceHistory.js';
 import PriceHistoryChart from '../components/PriceHistoryChart.jsx';
 import RewardsCashbackCard from '../components/RewardsCashbackCard.jsx';
 import GameReceptionCard from '../components/GameReceptionCard.jsx';
+import GamePassStatusCard from '../components/GamePassStatusCard.jsx';
+import { getGamePassStatus } from '../lib/gamePassStatus.js';
 
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
 
@@ -103,14 +105,17 @@ function GameDetails({ game }) {
   const [expanded, setExpanded] = useState(false);
   const [priceHistory, setPriceHistory] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [gpStatus, setGpStatus] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!game) return;
     let active = true;
+    const gpController = new AbortController();
     setLoadingHistory(true);
     setPriceHistory(null);
+    setGpStatus(null);
     setActiveTab('all');
     setExpanded(false);
     getPriceHistory({ title: game.title, slug: game.slug })
@@ -120,8 +125,16 @@ function GameDetails({ game }) {
       .finally(() => {
         if (active) setLoadingHistory(false);
       });
+    getGamePassStatus(game.id, game.bundleIds, gpController.signal)
+      .then((status) => {
+        if (active) setGpStatus(status);
+      })
+      .catch(() => {
+        if (active) setGpStatus(null);
+      });
     return () => {
       active = false;
+      gpController.abort();
     };
   }, [game?.id, game?.title, game?.slug]);
 
@@ -442,9 +455,17 @@ function GameDetails({ game }) {
 
         {/* Coluna Lateral Direita (3 cols no Desktop): Contador + Truque NZ unificados + Crítica/HLTB + Atalhos */}
         <aside className="contents lg:sticky lg:top-20 lg:order-3 lg:col-span-3 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
-          {/* Bloco 2 no Mobile: Contagem Regressiva + Truque da Nova Zelândia em um único container */}
-          <div className="order-2 min-w-0 lg:order-none">
+          {/* Bloco 2 no Mobile: Contagem Regressiva + Truque da Nova Zelândia + Status Game Pass */}
+          <div className="order-2 min-w-0 space-y-3.5 sm:space-y-4 lg:contents">
             <ReleaseCountdown gameId={game.id} date={game.releaseDate} tba={game.releaseTba} />
+            {gpStatus && (
+              <GamePassStatusCard
+                statusInfo={gpStatus}
+                releaseDate={game.releaseDate}
+                releaseTba={game.releaseTba}
+                isReleased={isReleased}
+              />
+            )}
           </div>
 
           {/* Notas da Crítica (Metacritic + OpenCritic) e HowLongToBeat — apenas para jogos já lançados */}

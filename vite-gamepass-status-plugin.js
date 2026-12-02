@@ -1,0 +1,248 @@
+// vite-gamepass-status-plugin.js
+// Fornece o endpoint /api/gamepass-status com datas oficiais de entrada e saída do Xbox Game Pass (BR).
+
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const statusCache = new Map();
+
+const BIGID_RE = /^[A-Z0-9]{12}$/i;
+
+const GAME_PASS_TIERS = {
+  CFQ7TTC0KHS0: 'Ultimate',
+  CFQ7TTC0K6L8: 'Console',
+  CFQ7TTC0KGQ8: 'PC',
+  CFQ7TTC0P85B: 'Premium',
+  CFQ7TTC0K5DJ: 'Essential',
+};
+
+const REQUEST_HEADERS = {
+  'Content-Type': 'application/json',
+  Accept: 'application/json',
+  'ms-cv': 'portal.1',
+  'calling-app-name': 'XboxWeb',
+  'calling-app-version': '1.0',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+};
+
+function parseIsoDate(value) {
+  if (!value || typeof value !== 'string') return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d;
+}
+
+function isPlaceholderDate(d) {
+  if (!d) return false;
+  const year = d.getUTCFullYear();
+  return year < 1900 || year >= 2099;
+}
+
+function parseValidDate(value) {
+  const d = parseIsoDate(value);
+  if (!d || isPlaceholderDate(d)) return null;
+  return d;
+}
+
+/**
+ * Analisa o objeto retornado por catalog.gamepass.com (hydration=MobileLowAmber0)
+ * e determina se o jogo está chegando ao Game Pass ou saindo do Game Pass.
+ */
+export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
+  if (!product || typeof product !== 'object') return null;
+
+  const passMap = product.passDataByProductId;
+  if (!passMap || typeof passMap !== 'object') return null;
+
+  const entries = [];
+  for (const [passId, meta] of Object.entries(passMap)) {
+    const key = passId.toUpperCase();
+    if (!GAME_PASS_TIERS[key] || !meta || typeof meta !== 'object') continue;
+
+    const entryRaw = parseIsoDate(meta.entryDateUtc);
+    const exitRaw = parseIsoDate(meta.exitDateUtc);
+
+    entries.push({
+      tier: GAME_PASS_TIERS[key],
+      entryDate: entryRaw && !isPlaceholderDate(entryRaw) ? entryRaw : null,
+      entryIsPlaceholder: Boolean(entryRaw && isPlaceholderDate(entryRaw)),
+      exitDate: exitRaw && !isPlaceholderDate(exitRaw) ? exitRaw : null,
+    });
+  }
+
+  if (!entries.length) return null;
+
+  // Entradas atualmente ativas no Game Pass (já entraram e ainda não saíram)
+  const activeEntries = entries.filter((e) => {
+    const hasEntered = !e.entryIsPlaceholder && (!e.entryDate || e.entryDate.getTime() <= nowMs);
+    const hasExited = Boolean(e.exitDate && e.exitDate.getTime() <= nowMs);
+    return hasEntered && !hasExited;
+  });
+
+  // 1) Se está ativo em algum plano e todos os planos ativos têm data futura de saída -> SAINDO DO GAME PASS
+  if (activeEntries.length > 0) {
+    const allActiveLeaving = activeEntries.every(
+      (e) => e.exitDate && e.exitDate.getTime() > nowMs
+    );
+    if (allActiveLeaving) {
+      const sortedExits = activeEntries
+        .map((e) => e.exitDate)
+        .sort((a, b) => b.getTime() - a.getTime());
+      return {
+        status: 'leaving',
+        date: sortedExits[0].toISOString(),
+        tba: false,
+        tiers: [...new Set(activeEntries.map((e) => e.tier))],
+      };
+    }
+    // Já está disponível normalmente no Game Pass sem previsão de saída
+    return null;
+  }
+
+  // 2) Se não está ativo ainda, verifica se há entrada futura ou anunciada (TBA) -> CHEGANDO AO GAME PASS
+  const futureEntries = entries.filter(
+    (e) => (e.entryDate && e.entryDate.getTime() > nowMs) || e.entryIsPlaceholder
+  );
+
+  if (futureEntries.length > 0) {
+    const dated = futureEntries
+      .filter((e) => e.entryDate && e.entryDate.getTime() > nowMs)
+      .map((e) => e.entryDate)
+      .sort((a, b) => a.getTime() - b.getTime());
+
+    // Fallback para campos de topo caso algum plano só tenha placeholder mas exista comingSoonDate válida
+    let chosenDate = dated[0] || null;
+    if (!chosenDate) {
+      const topCandidates = [
+        product.consoleComingSoonDate,
+        product.pcComingSoonDate,
+        product.gamePassStandardComingSoonDate,
+      ]
+        .map(parseValidDate)
+        .filter((d) => d && d.getTime() > nowMs)
+        .sort((a, b) => a.getTime() - b.getTime());
+      chosenDate = topCandidates[0] || null;
+    }
+
+    return {
+      status: 'coming',
+      date: chosenDate ? chosenDate.toISOString() : null,
+      tba: !chosenDate,
+      tiers: [...new Set(futureEntries.map((e) => e.tier))],
+    };
+  }
+
+  return null;
+}
+
+function getCachedStatus(cacheKey) {
+  const entry = statusCache.get(cacheKey);
+  if (!entry) return undefined;
+  if (Date.now() - entry.at > CACHE_TTL_MS) {
+    statusCache.delete(cacheKey);
+    return undefined;
+  }
+  return entry.data;
+}
+
+function setCachedStatus(cacheKey, data) {
+  if (statusCache.size > 500) {
+    const oldestKey = statusCache.keys().next().value;
+    if (oldestKey) statusCache.delete(oldestKey);
+  }
+  statusCache.set(cacheKey, { data, at: Date.now() });
+}
+
+export async function fetchGamePassStatus(ids = []) {
+  const normalized = [
+    ...new Set(
+      (Array.isArray(ids) ? ids : [ids])
+        .map((id) => String(id || '').trim().toUpperCase())
+        .filter((id) => BIGID_RE.test(id))
+    ),
+  ].slice(0, 8);
+
+  if (!normalized.length) return null;
+
+  const cacheKey = normalized.join(',');
+  const cached = getCachedStatus(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const res = await fetch(
+      'https://catalog.gamepass.com/products?market=BR&language=pt-br&hydration=MobileLowAmber0',
+      {
+        method: 'POST',
+        headers: REQUEST_HEADERS,
+        body: JSON.stringify({ Products: normalized }),
+        signal: controller.signal,
+      }
+    );
+
+    if (!res.ok) return null;
+    const json = await res.json();
+    const products = json?.Products || {};
+
+    // Prioriza o ID principal (primeiro da lista); se não tiver status, verifica os bundles relacionados
+    let resolved = null;
+    for (const id of normalized) {
+      const candidate = resolveGamePassStatusFromProduct(products[id]);
+      if (candidate) {
+        resolved = candidate;
+        break;
+      }
+    }
+
+    setCachedStatus(cacheKey, resolved);
+    return resolved;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function handleGamePassStatusMiddleware(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
+  try {
+    const urlObj = new URL(req.url || '', 'http://localhost');
+    const id = (urlObj.searchParams.get('id') || '').trim();
+    const bundleIdsRaw = (urlObj.searchParams.get('bundleIds') || '').trim();
+    const ids = [id, ...bundleIdsRaw.split(',').filter(Boolean)].filter(Boolean);
+
+    if (!ids.length) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ success: false, error: 'Parâmetro id é obrigatório' }));
+      return;
+    }
+
+    const data = await fetchGamePassStatus(ids);
+    res.statusCode = 200;
+    res.end(JSON.stringify({ success: true, data }));
+  } catch (err) {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ success: false, error: err?.message || 'Erro interno' }));
+  }
+}
+
+export function gamePassStatusPlugin() {
+  return {
+    name: 'xbox-gamepass-status',
+    configureServer(server) {
+      server.middlewares.use('/api/gamepass-status', handleGamePassStatusMiddleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use('/api/gamepass-status', handleGamePassStatusMiddleware);
+    },
+  };
+}
