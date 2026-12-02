@@ -5,8 +5,9 @@ const CACHE = new Map();
 
 function cleanTitle(title = '') {
   return title
+    .replace(/[™®©]/g, '')
     .replace(/\s*[-–—]\s*(edição\s+padrão|standard\s+edition|edição\s+deluxe|deluxe\s+edition|edição\s+premium|premium\s+edition|edição\s+definitiva|definitive\s+edition|bundle|pacote).*/i, '')
-    .replace(/\s*\(xbox\s+(one|series\s+[xs])\)/i, '')
+    .replace(/\s*\((?:xbox\s+(?:one|series\s+[xs|]+)|game\s+preview|windows|pc)\)/gi, '')
     .trim();
 }
 
@@ -14,9 +15,49 @@ function slugify(text = '') {
   return text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[™®©]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Gera slug no padrão usado pelo Deku Deals (FriendlyId/Rails):
+ *  - "&" -> "and" (ex.: "Lost Records: Bloom & Rage" -> "lost-records-bloom-and-rage")
+ *  - "+" -> "plus"
+ *  - remove apóstrofos sem inserir hífen (ex.: "Nubby's" -> "nubbys")
+ */
+function dekuSlugify(text = '') {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[™®©]/g, '')
+    .replace(/['’`]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/\+/g, ' plus ')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildSlugCandidates({ slug, query }) {
+  const candidates = [];
+  const add = (val) => {
+    if (val && !candidates.includes(val)) candidates.push(val);
+  };
+
+  if (query) {
+    const cleaned = cleanTitle(query);
+    // Prioriza o padrão exato do Deku Deals (& -> and, + -> plus, sem apóstrofos)
+    add(dekuSlugify(cleaned));
+    add(dekuSlugify(query));
+    add(slugify(cleaned));
+    add(slugify(query));
+  }
+
+  if (slug) add(slug);
+
+  return candidates.slice(0, 5);
 }
 
 function extractAttr(tagHtml, attrName) {
@@ -304,15 +345,7 @@ export async function fetchPriceHistoryFromDeku({ slug, query }) {
     return CACHE.get(cacheKey);
   }
 
-  const candidates = [];
-  if (slug) candidates.push(slug);
-  if (query) {
-    const cleaned = cleanTitle(query);
-    const cleanedSlug = slugify(cleaned);
-    if (cleanedSlug && !candidates.includes(cleanedSlug)) candidates.push(cleanedSlug);
-    const fullSlug = slugify(query);
-    if (fullSlug && !candidates.includes(fullSlug)) candidates.push(fullSlug);
-  }
+  const candidates = buildSlugCandidates({ slug, query });
 
   // 1. Tenta buscar direto por cada slug candidato (forçando country=br)
   for (const candidate of candidates) {
