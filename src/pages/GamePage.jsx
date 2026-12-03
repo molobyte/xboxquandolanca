@@ -4,11 +4,15 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  HardDrive,
   Image as ImageIcon,
+  Languages,
   Layers,
+  Mic,
   RotateCw,
   Share2,
   Star,
+  Subtitles,
   TrendingDown,
 } from 'lucide-react';
 import { getGame } from '../lib/xbox.js';
@@ -27,6 +31,72 @@ import GamePassStatusCard from '../components/GamePassStatusCard.jsx';
 import { getGamePassStatus } from '../lib/gamePassStatus.js';
 
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+const sizeGbFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+function formatDownloadSize(bytes) {
+  if (typeof bytes !== 'number' || bytes <= 0) return null;
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 1) return `${sizeGbFmt.format(gb)} GB`;
+  const mb = Math.max(1, Math.round(bytes / 1024 ** 2));
+  return `${mb} MB`;
+}
+
+function getPortuguesePresentation(ptSupport) {
+  if (!ptSupport) return null;
+  const isPtPt = ptSupport.locale === 'pt-PT';
+  const label = isPtPt ? 'Português PT' : 'Português BR';
+
+  if (ptSupport.audio && ptSupport.subtitles) {
+    return {
+      label,
+      value: 'Dublado e legendado',
+      title: 'Áudio dublado e legendas em Português',
+      Icon: Mic,
+      iconCls: 'text-xbox-neon',
+      valueCls: 'text-white/95',
+    };
+  }
+  if (ptSupport.audio) {
+    return {
+      label,
+      value: 'Dublado',
+      title: 'Áudio dublado em Português',
+      Icon: Mic,
+      iconCls: 'text-xbox-neon',
+      valueCls: 'text-white/95',
+    };
+  }
+  if (ptSupport.subtitles) {
+    return {
+      label,
+      value: 'Legendado',
+      title: ptSupport.interface
+        ? 'Interface e legendas em Português (sem dublagem)'
+        : 'Legendas em Português (sem dublagem)',
+      Icon: Subtitles,
+      iconCls: 'text-xbox-neon',
+      valueCls: 'text-white/95',
+    };
+  }
+  if (ptSupport.interface) {
+    return {
+      label,
+      value: 'Apenas menus',
+      title: 'Apenas interface/menus em Português (sem dublagem ou legendas)',
+      Icon: Languages,
+      iconCls: 'text-amber-300',
+      valueCls: 'text-amber-200/90',
+    };
+  }
+  return {
+    label: 'Português BR',
+    value: 'Sem português',
+    title: 'Sem dublagem, legendas ou interface em Português',
+    Icon: Languages,
+    iconCls: 'text-rose-400/90',
+    valueCls: 'text-rose-300/90',
+  };
+}
 
 export default function GamePage({ id }) {
   const [state, setState] = useState({ status: 'loading', game: null, error: null });
@@ -161,6 +231,11 @@ function GameDetails({ game }) {
 
   const hasHistoryChart = Boolean(priceHistory && priceHistory.history?.length > 1);
   const hasScreenshots = game.screenshots.length > 0;
+  const ptInfo = getPortuguesePresentation(gpStatus?.ptSupport);
+  const downloadSizeText = formatDownloadSize(
+    gpStatus?.downloadSizeBytes || game.downloadSizeBytes
+  );
+  const hasQuickSpecs = Boolean(ptInfo || downloadSizeText);
   const isReleased = Boolean(
     !game.releaseTba && game.releaseDate && game.releaseDate.getTime() <= Date.now()
   );
@@ -243,16 +318,16 @@ function GameDetails({ game }) {
             />
           </div>
 
-          {(game.rating || meta.length > 0) && (
+          {(game.rating || hasQuickSpecs || meta.length > 0) && (
             <div
               className={`liquid-glass order-5 min-w-0 rounded-2xl p-3.5 sm:p-5 lg:order-none ${
-                meta.length === 0 ? 'hidden lg:block' : ''
+                !hasQuickSpecs && meta.length === 0 ? 'hidden lg:block' : ''
               }`}
             >
               {game.rating && (
                 <div
                   className={`hidden items-center justify-between lg:flex ${
-                    meta.length > 0 ? 'mb-4 border-b border-white/[0.06] pb-3.5' : ''
+                    hasQuickSpecs || meta.length > 0 ? 'mb-4 border-b border-white/[0.06] pb-3.5' : ''
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -265,6 +340,44 @@ function GameDetails({ game }) {
                   <span className="text-[11px] text-white/45">
                     {new Intl.NumberFormat('pt-BR').format(game.rating.count)} avaliações
                   </span>
+                </div>
+              )}
+
+              {hasQuickSpecs && (
+                <div
+                  className={`grid gap-2 ${
+                    ptInfo && downloadSizeText ? 'grid-cols-2' : 'grid-cols-1'
+                  } ${meta.length > 0 ? 'mb-3.5 border-b border-white/[0.06] pb-3.5 sm:mb-4 sm:pb-4' : ''}`}
+                >
+                  {ptInfo && (
+                    <div
+                      className="liquid-glass-subtle flex min-w-0 flex-col justify-between rounded-xl px-2.5 py-2 sm:px-3 sm:py-2.5"
+                      title={ptInfo.title}
+                    >
+                      <span className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                        <ptInfo.Icon className={`h-3 w-3 shrink-0 ${ptInfo.iconCls}`} />
+                        <span className="truncate">{ptInfo.label}</span>
+                      </span>
+                      <span className={`mt-1.5 text-xs font-semibold leading-snug ${ptInfo.valueCls}`}>
+                        {ptInfo.value}
+                      </span>
+                    </div>
+                  )}
+
+                  {downloadSizeText && (
+                    <div
+                      className="liquid-glass-subtle flex min-w-0 flex-col justify-between rounded-xl px-2.5 py-2 sm:px-3 sm:py-2.5"
+                      title="Tamanho aproximado para download/instalação"
+                    >
+                      <span className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                        <HardDrive className="h-3 w-3 shrink-0 text-xbox-neon" />
+                        <span className="truncate">Tamanho</span>
+                      </span>
+                      <span className="mt-1.5 font-mono text-xs font-semibold tabular-nums leading-snug text-white/95">
+                        {downloadSizeText}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -459,7 +572,7 @@ function GameDetails({ game }) {
           {/* Bloco 2 no Mobile: Contagem Regressiva + Truque da Nova Zelândia + Status Game Pass */}
           <div className="order-2 min-w-0 space-y-3.5 sm:space-y-4 lg:contents">
             <ReleaseCountdown gameId={game.id} date={game.releaseDate} tba={game.releaseTba} />
-            {gpStatus && (
+            {gpStatus?.status && (
               <GamePassStatusCard
                 statusInfo={gpStatus}
                 releaseDate={game.releaseDate}

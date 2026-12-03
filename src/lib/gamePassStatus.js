@@ -2,20 +2,33 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 const cache = new Map();
 
 function reviveStatus(raw) {
-  if (!raw || !raw.status) return null;
+  if (!raw || typeof raw !== 'object') return null;
   const parsedDate = raw.date ? new Date(raw.date) : null;
   const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+  const status = raw.status || null;
+  const ptSupport = raw.ptSupport || null;
+  const downloadSizeBytes =
+    typeof raw.downloadSizeBytes === 'number' && raw.downloadSizeBytes > 0
+      ? raw.downloadSizeBytes
+      : null;
+
+  if (!status && !ptSupport && !downloadSizeBytes) return null;
+
   return {
-    status: raw.status, // 'coming' | 'leaving'
+    status, // 'coming' | 'leaving' | null
     date: validDate,
     tba: Boolean(raw.tba || !validDate),
     tiers: Array.isArray(raw.tiers) ? raw.tiers : [],
+    ptSupport,
+    downloadSizeBytes,
   };
 }
 
 /**
- * Consulta /api/gamepass-status para verificar se o jogo está chegando ao Game Pass
- * ou saindo do catálogo, com a data oficial (entryDateUtc / exitDateUtc).
+ * Consulta /api/gamepass-status para obter:
+ *  - status de entrada/saída do Game Pass (entryDateUtc / exitDateUtc)
+ *  - suporte a idioma Português (dublagem, legendas, interface)
+ *  - tamanho aproximado de download/instalação (em bytes)
  */
 export async function getGamePassStatus(id, bundleIds = [], signal) {
   const mainId = String(id || '').trim().toUpperCase();

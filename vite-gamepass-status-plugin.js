@@ -1,5 +1,8 @@
 // vite-gamepass-status-plugin.js
-// Fornece o endpoint /api/gamepass-status com datas oficiais de entrada e saída do Xbox Game Pass (BR).
+// Fornece o endpoint /api/gamepass-status com:
+//  - datas oficiais de entrada/saída do Xbox Game Pass (BR)
+//  - suporte a idioma Português (BR/PT): dublagem, legendas e interface
+//  - tamanho máximo de download/instalação (bytes) via Emerald v2
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const statusCache = new Map();
@@ -44,13 +47,13 @@ function parseValidDate(value) {
 }
 
 /**
- * Analisa o objeto retornado por catalog.gamepass.com (hydration=MobileLowAmber0)
+ * Analisa o objeto retornado por catalog.gamepass.com (MobileLowAmber0 ou RemoteHighSapphire0)
  * e determina se o jogo está chegando ao Game Pass ou saindo do Game Pass.
  */
 export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
   if (!product || typeof product !== 'object') return null;
 
-  const passMap = product.passDataByProductId;
+  const passMap = product.PassMetadataByPassProductId || product.passDataByProductId;
   if (!passMap || typeof passMap !== 'object') return null;
 
   const entries = [];
@@ -58,8 +61,8 @@ export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
     const key = passId.toUpperCase();
     if (!GAME_PASS_TIERS[key] || !meta || typeof meta !== 'object') continue;
 
-    const entryRaw = parseIsoDate(meta.entryDateUtc);
-    const exitRaw = parseIsoDate(meta.exitDateUtc);
+    const entryRaw = parseIsoDate(meta.EntryDateUTC ?? meta.entryDateUtc);
+    const exitRaw = parseIsoDate(meta.ExitDateUTC ?? meta.exitDateUtc);
 
     entries.push({
       tier: GAME_PASS_TIERS[key],
@@ -94,7 +97,6 @@ export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
         tiers: [...new Set(activeEntries.map((e) => e.tier))],
       };
     }
-    // Já está disponível normalmente no Game Pass sem previsão de saída
     return null;
   }
 
@@ -109,13 +111,12 @@ export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
       .map((e) => e.entryDate)
       .sort((a, b) => a.getTime() - b.getTime());
 
-    // Fallback para campos de topo caso algum plano só tenha placeholder mas exista comingSoonDate válida
     let chosenDate = dated[0] || null;
     if (!chosenDate) {
       const topCandidates = [
-        product.consoleComingSoonDate,
-        product.pcComingSoonDate,
-        product.gamePassStandardComingSoonDate,
+        product.ConsoleComingSoonDate ?? product.consoleComingSoonDate,
+        product.PCComingSoonDate ?? product.pcComingSoonDate,
+        product.GamePassStandardComingSoonDate ?? product.gamePassStandardComingSoonDate,
       ]
         .map(parseValidDate)
         .filter((d) => d && d.getTime() > nowMs)
@@ -132,6 +133,76 @@ export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
   }
 
   return null;
+}
+
+/**
+ * Extrai suporte a Português (BR, com fallback para PT-PT) de LanguageSupport (RemoteHighSapphire0).
+ * Valores da Microsoft: 1 = suportado, 2 = não suportado, 0 = N/A.
+ * Retorna null quando a publicadora não preencheu a tabela de idiomas na loja.
+ */
+export function resolvePortugueseSupport(product) {
+  const ls = product?.LanguageSupport;
+  if (!ls || typeof ls !== 'object') return null;
+  const localeKeys = Object.keys(ls);
+  if (localeKeys.length === 0) return null;
+
+  const findLocale = (target) => {
+    const matchKey = localeKeys.find((k) => k.toLowerCase() === target);
+    return matchKey ? ls[matchKey] : null;
+  };
+
+  const parseEntry = (entry, locale) => {
+    if (!entry || typeof entry !== 'object') return null;
+    const audio = entry.GamePlayAudioLanguageSupport === 1;
+    const subtitles = entry.SubtitlesLanguageSupport === 1;
+    const iface = entry.InterfaceLanguageSupport === 1;
+    if (!audio && !subtitles && !iface) return null;
+    return {
+      locale,
+      audio,
+      subtitles,
+      interface: iface,
+      none: false,
+    };
+  };
+
+  const br = parseEntry(findLocale('pt-br'), 'pt-BR');
+  if (br) return br;
+
+  const pt = parseEntry(findLocale('pt-pt'), 'pt-PT');
+  if (pt) return pt;
+
+  return {
+    locale: 'pt-BR',
+    audio: false,
+    subtitles: false,
+    interface: false,
+    none: true,
+  };
+}
+
+async function fetchEmeraldInstallSize(id, signal) {
+  if (!id) return null;
+  try {
+    const res = await fetch(
+      `https://emerald.xboxservices.com/xboxcomfd/productdetails/${encodeURIComponent(id)}?locale=pt-BR`,
+      {
+        headers: {
+          'x-ms-api-version': '2.0',
+          'ms-cv': 'portal.1',
+          Accept: 'application/json',
+          'User-Agent': REQUEST_HEADERS['User-Agent'],
+        },
+        signal,
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const size = data?.productSummaries?.[0]?.maxInstallSize;
+    return typeof size === 'number' && size > 0 ? size : null;
+  } catch {
+    return null;
+  }
 }
 
 function getCachedStatus(cacheKey) {
@@ -168,32 +239,55 @@ export async function fetchGamePassStatus(ids = []) {
   if (cached !== undefined) return cached;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
+  const timer = setTimeout(() => controller.abort(), 6500);
 
   try {
-    const res = await fetch(
-      'https://catalog.gamepass.com/products?market=BR&language=pt-br&hydration=MobileLowAmber0',
-      {
-        method: 'POST',
-        headers: REQUEST_HEADERS,
-        body: JSON.stringify({ Products: normalized }),
-        signal: controller.signal,
-      }
-    );
+    const [catalogJson, downloadSizeBytes] = await Promise.all([
+      fetch(
+        'https://catalog.gamepass.com/products?market=BR&language=pt-br&hydration=RemoteHighSapphire0',
+        {
+          method: 'POST',
+          headers: REQUEST_HEADERS,
+          body: JSON.stringify({ Products: normalized }),
+          signal: controller.signal,
+        }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetchEmeraldInstallSize(normalized[0], controller.signal),
+    ]);
 
-    if (!res.ok) return null;
-    const json = await res.json();
-    const products = json?.Products || {};
+    const products = catalogJson?.Products || {};
 
-    // Prioriza o ID principal (primeiro da lista); se não tiver status, verifica os bundles relacionados
-    let resolved = null;
+    let gpStatus = null;
+    let ptSupport = null;
+
+    // Prioriza o ID principal; recorre a bundles se o principal não tiver o dado
     for (const id of normalized) {
-      const candidate = resolveGamePassStatusFromProduct(products[id]);
-      if (candidate) {
-        resolved = candidate;
-        break;
+      const prod = products[id];
+      if (!prod) continue;
+      if (!gpStatus) {
+        const candidateGp = resolveGamePassStatusFromProduct(prod);
+        if (candidateGp) gpStatus = candidateGp;
       }
+      if (!ptSupport) {
+        const candidatePt = resolvePortugueseSupport(prod);
+        if (candidatePt) ptSupport = candidatePt;
+      }
+      if (gpStatus && ptSupport) break;
     }
+
+    const resolved =
+      gpStatus || ptSupport || downloadSizeBytes
+        ? {
+            status: gpStatus?.status ?? null,
+            date: gpStatus?.date ?? null,
+            tba: gpStatus?.tba ?? false,
+            tiers: gpStatus?.tiers ?? [],
+            ptSupport,
+            downloadSizeBytes: downloadSizeBytes ?? null,
+          }
+        : null;
 
     setCachedStatus(cacheKey, resolved);
     return resolved;

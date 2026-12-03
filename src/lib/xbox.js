@@ -174,6 +174,22 @@ function extractPlatforms(p) {
   return [...set];
 }
 
+function extractDownloadSize(p) {
+  let maxXbox = 0;
+  let maxAny = 0;
+  for (const sku of p.DisplaySkuAvailabilities || []) {
+    for (const pkg of sku.Sku?.Properties?.Packages || []) {
+      const bytes = pkg?.MaxDownloadSizeInBytes;
+      if (typeof bytes !== 'number' || bytes <= 0) continue;
+      if (bytes > maxAny) maxAny = bytes;
+      const isXbox = (pkg.PlatformDependencies || []).some((d) => d.PlatformName === 'Windows.Xbox');
+      if (isXbox && bytes > maxXbox) maxXbox = bytes;
+    }
+  }
+  const chosen = maxXbox || maxAny;
+  return chosen > 0 ? chosen : null;
+}
+
 function pickImage(images, purposes) {
   for (const purpose of purposes) {
     const img = images.find((i) => i.ImagePurpose?.toLowerCase() === purpose.toLowerCase());
@@ -284,6 +300,7 @@ export function mapProduct(p) {
     ageRating: classInd?.RatingId?.split(':')[1] || null,
     price: extractPrice(p),
     inGamePass: extractInGamePass(p),
+    downloadSizeBytes: extractDownloadSize(p),
     platforms: extractPlatforms(p),
     features: [...new Set(features)],
     bundleIds,
@@ -317,6 +334,14 @@ function applyBundleInfo(game, bundles) {
 
   if (!next.inGamePass && bundles.some((b) => b.inGamePass)) {
     next.inGamePass = true;
+  }
+
+  if (!next.downloadSizeBytes) {
+    const sized = bundles
+      .map((b) => b.downloadSizeBytes)
+      .filter((s) => typeof s === 'number' && s > 0)
+      .sort((a, b) => b - a)[0];
+    if (sized) next.downloadSizeBytes = sized;
   }
 
   return next;
