@@ -1,0 +1,24 @@
+{
+  "functions": {
+    "api/og.js": {
+      "includeFiles": "api/_fonts/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/jogo/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(whatsapp|discordbot|twitterbot|facebookexternalhit|facebot|telegrambot|slackbot|linkedinbot|pinterest|applebot|imessage|skypeuripreview|embedly|quora|outbrain|vkshare|w3c_validator|googlebot|bingbot|duckduckbot|yandex|baiduspider|meta-externalagent|iframely|opengraph).*"
+        }
+      ],
+      "destination": "/api/og-page?id=:id"
+    },
+    {
+      "source": "/((?!api/|assets/|.*\\..*).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

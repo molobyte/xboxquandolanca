@@ -3,9 +3,10 @@ import react from '@vitejs/plugin-react';
 import { priceHistoryPlugin } from './vite-price-history-plugin.js';
 import { portalFeedPlugin } from './vite-portal-feed-plugin.js';
 import { gamePassStatusPlugin } from './vite-gamepass-status-plugin.js';
+import { ogPlugin } from './vite-og-plugin.js';
 
 export default defineConfig({
-  plugins: [react(), priceHistoryPlugin(), portalFeedPlugin(), gamePassStatusPlugin()],
+  plugins: [react(), priceHistoryPlugin(), portalFeedPlugin(), gamePassStatusPlugin(), ogPlugin()],
   define: {
     __APP_UPDATED_AT__: JSON.stringify(new Date().toISOString()),
   },
