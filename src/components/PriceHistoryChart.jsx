@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { TrendingDown, Calendar, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
+import { TrendingDown, Calendar, ExternalLink, ChevronDown, ChevronUp, Tag } from 'lucide-react';
 import { formatPrice } from '../lib/priceHistory';
 
-export default function PriceHistoryChart({ data }) {
+export default function PriceHistoryChart({ data, scheduledPriceChangeDate = null }) {
   const [range, setRange] = useState('all'); // 'all' | '1y' | '6m'
   const [showTable, setShowTable] = useState(false);
   const [hoveredPoint, setHoveredPoint] = useState(null);
@@ -373,8 +373,34 @@ export default function PriceHistoryChart({ data }) {
           </table>
         </div>
       )}
+      {/* Aviso discreto de possível promoção / mudança de preço agendada na Microsoft Store */}
+      {scheduledPriceChangeDate && (
+        <div
+          className="mt-3.5 flex items-start gap-2 border-t border-white/[0.06] pt-3 text-[11px] leading-relaxed text-white/55"
+          title="A janela do preço atual na Microsoft Store encerra nessa data, o que normalmente indica o início de uma nova oferta ou ajuste de valor."
+        >
+          <Tag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-xbox-neon/80" />
+          <span>
+            Possível promoção ou mudança de preço prevista para{' '}
+            <strong className="font-medium text-white/85">
+              {formatScheduledDate(scheduledPriceChangeDate)}
+            </strong>
+            . Se não tiver pressa, vale aguardar antes de comprar.
+          </span>
+        </div>
+      )}
     </div>
   );
+}
+
+function formatScheduledDate(date) {
+  if (!date) return '';
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
 }
 
 function formatDateShort(dateStr) {

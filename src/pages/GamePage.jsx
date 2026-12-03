@@ -41,6 +41,46 @@ function formatDownloadSize(bytes) {
   return `${mb} MB`;
 }
 
+/**
+ * Detecta se a janela de preço cheio atual na Microsoft Store tem data de encerramento próxima,
+ * filtrando falsos positivos conhecidos (pré-venda, entrada/saída do Game Pass e marcos de 30/90/365 dias no GP).
+ */
+function getScheduledPriceChangeDate({ game, gpStatus, loadingGpStatus, isReleased }) {
+  if (!isReleased || loadingGpStatus) return null;
+  const price = game?.price;
+  if (!price || typeof price.list !== 'number' || price.list <= 0) return null;
+  // Apenas quando está em preço cheio (sem desconto ativo)
+  if (typeof price.msrp === 'number' && price.msrp > price.list) return null;
+  const endDate = price.endDate instanceof Date ? price.endDate : null;
+  if (!endDate || Number.isNaN(endDate.getTime())) return null;
+
+  const now = Date.now();
+  const diffMs = endDate.getTime() - now;
+  const diffDays = diffMs / 86400000;
+  if (diffMs <= 0 || diffDays > 30) return null;
+
+  // Filtra jogos entrando ou saindo do Game Pass nessa mesma data (±36h)
+  if ((gpStatus?.status === 'coming' || gpStatus?.status === 'leaving') && gpStatus?.date) {
+    const gapHours = Math.abs(endDate.getTime() - gpStatus.date.getTime()) / 3600000;
+    if (gapHours <= 36) return null;
+  }
+
+  // Filtra marcos internos de desconto de assinantes do Game Pass (30, 90 ou 365 dias após entrada)
+  if (game.inGamePass && gpStatus?.entryDate) {
+    const daysSinceEntry = (endDate.getTime() - gpStatus.entryDate.getTime()) / 86400000;
+    if (
+      Math.abs(daysSinceEntry - 30) <= 1.5 ||
+      Math.abs(daysSinceEntry - 90) <= 1.5 ||
+      Math.abs(daysSinceEntry - 365) <= 2
+    ) {
+      return null;
+    }
+  }
+
+  // +1s representa o instante exato de abertura da próxima janela de preço
+  return new Date(endDate.getTime() + 1000);
+}
+
 function getPortuguesePresentation(ptSupport) {
   if (!ptSupport) return null;
   const isPtPt = ptSupport.locale === 'pt-PT';
@@ -176,6 +216,7 @@ function GameDetails({ game }) {
   const [priceHistory, setPriceHistory] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [gpStatus, setGpStatus] = useState(null);
+  const [loadingGpStatus, setLoadingGpStatus] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
   const [copied, setCopied] = useState(false);
 
@@ -186,6 +227,7 @@ function GameDetails({ game }) {
     setLoadingHistory(true);
     setPriceHistory(null);
     setGpStatus(null);
+    setLoadingGpStatus(true);
     setActiveTab('all');
     setExpanded(false);
     getPriceHistory({ title: game.title, slug: game.slug })
@@ -201,6 +243,9 @@ function GameDetails({ game }) {
       })
       .catch(() => {
         if (active) setGpStatus(null);
+      })
+      .finally(() => {
+        if (active) setLoadingGpStatus(false);
       });
     return () => {
       active = false;
@@ -239,6 +284,12 @@ function GameDetails({ game }) {
   const isReleased = Boolean(
     !game.releaseTba && game.releaseDate && game.releaseDate.getTime() <= Date.now()
   );
+  const scheduledPriceChangeDate = getScheduledPriceChangeDate({
+    game,
+    gpStatus,
+    loadingGpStatus,
+    isReleased,
+  });
   const hasReceptionData = Boolean(
     priceHistory?.reviews?.metacritic ||
       priceHistory?.reviews?.opencritic ||
@@ -499,7 +550,10 @@ function GameDetails({ game }) {
             {/* Conteúdo: Gráfico de Preços */}
             {(activeTab === 'all' || activeTab === 'prices') && hasHistoryChart && (
               <div id="price-chart-section" className="mt-4 sm:mt-5">
-                <PriceHistoryChart data={priceHistory} />
+                <PriceHistoryChart
+                  data={priceHistory}
+                  scheduledPriceChangeDate={scheduledPriceChangeDate}
+                />
               </div>
             )}
 

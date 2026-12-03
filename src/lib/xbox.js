@@ -147,7 +147,14 @@ function extractPrice(p) {
       if (!a.Actions?.includes('Purchase')) continue;
       const price = a.OrderManagementData?.Price;
       if (price && typeof price.ListPrice === 'number') {
-        return { list: price.ListPrice, msrp: price.MSRP, currency: price.CurrencyCode || 'BRL' };
+        const rawEnd = validDate(a.Conditions?.EndDate);
+        const endDate = rawEnd && !PLACEHOLDER_YEARS(rawEnd.getUTCFullYear()) ? rawEnd : null;
+        return {
+          list: price.ListPrice,
+          msrp: price.MSRP,
+          currency: price.CurrencyCode || 'BRL',
+          endDate,
+        };
       }
     }
   }

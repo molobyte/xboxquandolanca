@@ -136,6 +136,27 @@ export function resolveGamePassStatusFromProduct(product, nowMs = Date.now()) {
 }
 
 /**
+ * Extrai a data de entrada mais antiga válida no Xbox Game Pass (para filtrar janelas
+ * internas de desconto de 30/90/365 dias de assinantes).
+ */
+export function resolveGamePassEntryDate(product) {
+  if (!product || typeof product !== 'object') return null;
+  const passMap = product.PassMetadataByPassProductId || product.passDataByProductId;
+  if (!passMap || typeof passMap !== 'object') return null;
+
+  const dates = [];
+  for (const [passId, meta] of Object.entries(passMap)) {
+    const key = passId.toUpperCase();
+    if (!GAME_PASS_TIERS[key] || !meta || typeof meta !== 'object') continue;
+    const d = parseValidDate(meta.EntryDateUTC ?? meta.entryDateUtc);
+    if (d) dates.push(d);
+  }
+  if (!dates.length) return null;
+  dates.sort((a, b) => a.getTime() - b.getTime());
+  return dates[0].toISOString();
+}
+
+/**
  * Extrai suporte a Português (BR, com fallback para PT-PT) de LanguageSupport (RemoteHighSapphire0).
  * Valores da Microsoft: 1 = suportado, 2 = não suportado, 0 = N/A.
  * Retorna null quando a publicadora não preencheu a tabela de idiomas na loja.
@@ -260,6 +281,7 @@ export async function fetchGamePassStatus(ids = []) {
     const products = catalogJson?.Products || {};
 
     let gpStatus = null;
+    let gpEntryDate = null;
     let ptSupport = null;
 
     // Prioriza o ID principal; recorre a bundles se o principal não tiver o dado
@@ -270,20 +292,25 @@ export async function fetchGamePassStatus(ids = []) {
         const candidateGp = resolveGamePassStatusFromProduct(prod);
         if (candidateGp) gpStatus = candidateGp;
       }
+      if (!gpEntryDate) {
+        const candidateEntry = resolveGamePassEntryDate(prod);
+        if (candidateEntry) gpEntryDate = candidateEntry;
+      }
       if (!ptSupport) {
         const candidatePt = resolvePortugueseSupport(prod);
         if (candidatePt) ptSupport = candidatePt;
       }
-      if (gpStatus && ptSupport) break;
+      if (gpStatus && gpEntryDate && ptSupport) break;
     }
 
     const resolved =
-      gpStatus || ptSupport || downloadSizeBytes
+      gpStatus || gpEntryDate || ptSupport || downloadSizeBytes
         ? {
             status: gpStatus?.status ?? null,
             date: gpStatus?.date ?? null,
             tba: gpStatus?.tba ?? false,
             tiers: gpStatus?.tiers ?? [],
+            entryDate: gpEntryDate,
             ptSupport,
             downloadSizeBytes: downloadSizeBytes ?? null,
           }

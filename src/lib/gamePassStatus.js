@@ -5,6 +5,8 @@ function reviveStatus(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const parsedDate = raw.date ? new Date(raw.date) : null;
   const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+  const parsedEntry = raw.entryDate ? new Date(raw.entryDate) : null;
+  const validEntryDate = parsedEntry && !Number.isNaN(parsedEntry.getTime()) ? parsedEntry : null;
   const status = raw.status || null;
   const ptSupport = raw.ptSupport || null;
   const downloadSizeBytes =
@@ -12,13 +14,14 @@ function reviveStatus(raw) {
       ? raw.downloadSizeBytes
       : null;
 
-  if (!status && !ptSupport && !downloadSizeBytes) return null;
+  if (!status && !validEntryDate && !ptSupport && !downloadSizeBytes) return null;
 
   return {
     status, // 'coming' | 'leaving' | null
     date: validDate,
     tba: Boolean(raw.tba || !validDate),
     tiers: Array.isArray(raw.tiers) ? raw.tiers : [],
+    entryDate: validEntryDate,
     ptSupport,
     downloadSizeBytes,
   };
