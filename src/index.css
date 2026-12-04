@@ -95,6 +95,15 @@
   }
 }
 
+/* Garante >= 16px em dispositivos touch (iPhone retrato/paisagem e iPad) para impedir zoom automático do iOS Safari */
+@media (hover: none) and (pointer: coarse) {
+  input:not(.text-lg):not(.text-xl):not(.text-2xl),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 @layer utilities {
   .bg-grid {
     background-image:

@@ -157,7 +157,7 @@ export default function SmartSearch({
               ? 'liquid-glass h-12 rounded-2xl px-3.5 sm:h-16 sm:px-6'
               : big
               ? 'liquid-glass h-11 rounded-2xl px-3.5 sm:h-14 sm:px-5'
-              : 'liquid-glass-subtle h-8 rounded-full px-3 sm:h-9 sm:px-3.5'
+              : 'liquid-glass-subtle h-9 rounded-full px-3 sm:px-3.5'
           }`}
       >
         {directId ? (
@@ -181,7 +181,7 @@ export default function SmartSearch({
             (big ? 'Busque qualquer jogo Xbox ou cole o link da Microsoft Store…' : 'Buscar jogo ou colar URL…')
           }
           className={`w-full min-w-0 bg-transparent text-left font-sans text-white outline-none placeholder:text-white/40 ${
-            isHero ? 'text-[13px] sm:text-lg' : big ? 'text-[13px] sm:text-base' : 'text-xs'
+            isHero ? 'text-base sm:text-lg' : big ? 'text-base' : 'text-base sm:text-xs'
           }`}
           role="combobox"
           aria-expanded={!!showPanel}

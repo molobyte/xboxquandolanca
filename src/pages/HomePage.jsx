@@ -663,7 +663,7 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-xs font-medium text-white outline-none focus:border-white/25"
+            className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-base font-medium text-white outline-none focus:border-white/25 sm:text-xs"
           >
             <option value="soonest" className="bg-[#0e1210]">Mais próximos primeiro</option>
             <option value="alpha" className="bg-[#0e1210]">Ordem alfabética (A-Z)</option>
