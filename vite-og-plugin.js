@@ -1295,7 +1295,7 @@ export async function generateGameShareHtml(rawId, origin = 'https://xbox.pagani
   const base = origin.replace(/\/+$/, '');
   const canonicalUrl = BIGID_RE.test(id) ? `${base}/jogo/${id}` : `${base}/`;
 
-  let title = 'Quando lança? · Portal Xbox Brasil';
+  let title = 'Quando Lança?';
   let description =
     'Contagem regressiva de lançamentos Xbox, Truque da Nova Zelândia, Game Pass, histórico de preços e pontos Microsoft Rewards.';
   let ogImage = `${base}/api/og`;
@@ -1309,7 +1309,7 @@ export async function generateGameShareHtml(rawId, origin = 'https://xbox.pagani
       const gpDate = gpStatus?.date ? new Date(gpStatus.date) : null;
       const priceText = formatPriceText(game.price);
 
-      title = `${game.title} · Quando lança?`;
+      title = `${game.title} · Quando Lança?`;
       ogImage = `${base}/api/og?id=${encodeURIComponent(game.id)}`;
 
       const parts = [];
@@ -1351,7 +1351,7 @@ export async function generateGameShareHtml(rawId, origin = 'https://xbox.pagani
   <meta name="theme-color" content="#0a0d0b" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Quando lança?" />
+  <meta property="og:site_name" content="Quando Lança?" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta property="og:title" content="${escapeHtml(title)}" />

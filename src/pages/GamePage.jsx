@@ -148,7 +148,7 @@ export default function GamePage({ id }) {
       getGame(id, signal)
         .then((game) => {
           setState({ status: 'ready', game, error: null });
-          document.title = `${game.title} · Quando lança?`;
+          document.title = `${game.title} · Quando Lança?`;
           recordRecentGame(game);
         })
         .catch((e) => {
@@ -163,7 +163,7 @@ export default function GamePage({ id }) {
     load(c.signal);
     return () => {
       c.abort();
-      document.title = 'Quando lança? · Portal Xbox Brasil';
+      document.title = 'Quando Lança?';
     };
   }, [load]);
 

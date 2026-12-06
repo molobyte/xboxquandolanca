@@ -54,7 +54,7 @@ export default function HomePage({ section = 'geral' }) {
   const [gpFilter, setGpFilter] = useState('comingSoon');
 
   useEffect(() => {
-    document.title = 'Quando lança? · Portal Xbox Brasil';
+    document.title = 'Quando Lança?';
   }, []);
 
   useEffect(() => {
