@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calculator, Clock, ExternalLink, Globe, HelpCircle, Link2, Zap } from 'lucide-react';
+import { Calculator, CircleQuestionMark, Clock, ExternalLink, Globe, Link2, Zap } from 'lucide-react';
 import CountryFlag from './CountryFlag.jsx';
 import { getBrasiliaAndNzClocks } from '../lib/portal.js';
 import { calcularPontosRewards, formatarPontosRewards, REWARDS_TAXA_PADRAO } from '../lib/rewards.js';
@@ -75,7 +75,7 @@ export function NzTimezoneWidget({ expanded = false }) {
         <div className="mt-4 space-y-4 border-t border-white/[0.06] pt-4">
           <div>
             <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/70">
-              <HelpCircle className="h-3.5 w-3.5 text-white/45" />
+              <CircleQuestionMark className="h-3.5 w-3.5 text-white/45" />
               Passo a passo no console Xbox
             </h4>
             <ol className="mt-2 list-inside list-decimal space-y-1.5 text-xs text-white/65">

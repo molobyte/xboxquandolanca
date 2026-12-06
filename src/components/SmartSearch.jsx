@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Search, Link2, Loader2, CornerDownLeft } from 'lucide-react';
+import { Search, Link2, LoaderCircle, CornerDownLeft } from 'lucide-react';
 import { extractProductId, suggestGames } from '../lib/xbox.js';
 import { gamePath, navigate } from '../lib/router.js';
 
@@ -190,7 +190,7 @@ export default function SmartSearch({
           spellCheck={false}
           autoComplete="off"
         />
-        {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-white/60" />}
+        {loading && <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-white/60" />}
         {big && !loading && query && (
           <kbd className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 font-sans text-[11px] font-medium text-white/60 sm:flex">
             <CornerDownLeft className="h-3 w-3" /> Enter

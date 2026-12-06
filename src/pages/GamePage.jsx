@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   Check,
   ChevronRight,
   ExternalLink,
@@ -14,6 +13,7 @@ import {
   Star,
   Subtitles,
   TrendingDown,
+  TriangleAlert,
 } from 'lucide-react';
 import { getGame, getRelatedEditions } from '../lib/xbox.js';
 import { navigate, sectionPath } from '../lib/router.js';
@@ -921,7 +921,7 @@ function Skeleton() {
 function ErrorState({ message, onRetry }) {
   return (
     <div className="liquid-glass mx-auto mt-20 max-w-lg rounded-3xl p-8 text-center">
-      <AlertTriangle className="mx-auto h-9 w-9 text-white/60" />
+      <TriangleAlert className="mx-auto h-9 w-9 text-white/60" />
       <h2 className="mt-4 font-display text-2xl font-bold text-white">Não foi possível carregar o jogo</h2>
       <p className="mt-2 text-sm text-white/60">{message}</p>
       <div className="mt-6 flex justify-center gap-3">

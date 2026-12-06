@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Zap, Globe, ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
+import { Zap, Globe, ChevronDown, ChevronUp, CircleQuestionMark } from 'lucide-react';
 import { getRegionalReleases } from '../lib/xbox.js';
 import CountryFlag from './CountryFlag.jsx';
 
@@ -194,7 +194,7 @@ export default function NewZealandTrickCard({ gameId, brazilDate, tba, embedded 
             className="flex w-full items-center justify-between gap-2 text-left text-[11px] font-medium text-white/60 transition hover:text-white sm:text-xs"
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-              <HelpCircle className="h-3.5 w-3.5 shrink-0 text-xbox-neon" />
+              <CircleQuestionMark className="h-3.5 w-3.5 shrink-0 text-xbox-neon" />
               <span className="truncate">Como fazer o truque de região?</span>
             </span>
             {showHowTo ? (

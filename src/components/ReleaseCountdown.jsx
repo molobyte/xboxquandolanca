@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, CalendarClock } from 'lucide-react';
+import { CircleCheck, Clock, CalendarClock } from 'lucide-react';
 import CountryFlag from './CountryFlag.jsx';
 import NewZealandTrickCard from './NewZealandTrickCard.jsx';
 
@@ -43,7 +43,7 @@ export default function ReleaseCountdown({ gameId, date, tba }) {
     return (
       <Card released>
         <div className="flex items-center justify-between gap-3 sm:block">
-          <Label icon={CheckCircle2} className="text-xbox-neon">
+          <Label icon={CircleCheck} className="text-xbox-neon">
             Já disponível
           </Label>
           <div className="min-w-0 text-right sm:mt-2 sm:text-left">
