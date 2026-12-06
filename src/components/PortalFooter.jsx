@@ -29,7 +29,7 @@ export default function PortalFooter() {
               Quando lança? · Portal de Lançamentos Xbox Brasil
             </p>
             <p className="mt-1 text-xs text-white/40">
-              Dados consultados em tempo real via Microsoft Store Display Catalog e Xbox Game Pass (mercado BR). Projeto independente não oficial.
+              Dados consultados em tempo real via Microsoft Store Display Catalog e Xbox Game Pass (mercado BR). Projeto independente, não oficial e sem fins lucrativos — feito para a comunidade, sem monetização ou ganho financeiro.
             </p>
             <div className="mt-2 flex flex-col gap-1 text-xs text-white/45 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
               <span>
