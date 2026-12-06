@@ -94,11 +94,6 @@ export default function PortalHeader({
               <span className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
                 Quando lança<span className="text-xbox-neon">?</span>
               </span>
-              {!showSearch && (
-                <span className="liquid-glass-subtle hidden rounded-full px-2 py-0.5 font-sans text-[10px] font-medium uppercase tracking-[0.14em] text-white/60 xl:inline-block">
-                  Xbox BR
-                </span>
-              )}
             </div>
           </button>
 

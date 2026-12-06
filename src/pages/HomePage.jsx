@@ -188,11 +188,7 @@ export default function HomePage({ section = 'geral' }) {
             <div className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full bg-xbox-green/15 blur-[90px]" />
             <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">
-                  <span className="h-1.5 w-1.5 rounded-full bg-xbox-neon" />
-                  Portal Xbox Brasil
-                </span>
-                <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
                   {section === 'lancamentos' && 'Radar de Próximos Lançamentos'}
                   {section === 'ofertas' && 'Em Alta & Ofertas na Microsoft Store'}
                   {section === 'gamepass' && 'Catálogo Xbox Game Pass'}
@@ -294,9 +290,11 @@ function HeroSearchSection({ bgSlides, activeBgIndex, recentGames }) {
 
       {/* Conteúdo central focado na busca */}
       <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center text-center">
-        <span className="liquid-glass-subtle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/75 sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-[11px] sm:tracking-[0.16em]">
-          <XboxLogo className="h-3 w-3 text-xbox-neon sm:h-3.5 sm:w-3.5" />
-          Portal Xbox Brasil
+        <span
+          className="liquid-glass-subtle inline-flex h-9 w-9 items-center justify-center rounded-full sm:h-11 sm:w-11"
+          aria-label="Xbox"
+        >
+          <XboxLogo className="h-4 w-4 text-xbox-neon sm:h-5 sm:w-5" />
         </span>
 
         <h1 className="mt-3.5 font-display text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)] sm:mt-5 sm:text-5xl lg:text-6xl">
