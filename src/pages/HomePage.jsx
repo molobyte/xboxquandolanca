@@ -855,7 +855,7 @@ function ToolsSection() {
                 <strong className="block font-semibold text-white">
                   3. Acesso Antecipado (Edições Deluxe/Premium)
                 </strong>
-                Algumas edições especiais liberam de 2 a 5 dias antes da edição padrão. Você pode buscar pelo nome da edição específica ou colar o link dela na busca.
+                Algumas edições especiais liberam de 2 a 5 dias antes da edição padrão. O comparador de edições na página de cada jogo identifica automaticamente o Acesso Antecipado, preços, descontos e pontos Rewards — e permite alternar direto para a edição desejada.
               </div>
             </div>
           </div>

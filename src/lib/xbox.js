@@ -267,6 +267,26 @@ function slugify(text = '') {
     .replace(/^-+|-+$/g, '');
 }
 
+function extractRelatedIds(relatedProducts = [], selfId, matcher, { limit = 20, fromEnd = false } = {}) {
+  const seen = new Set();
+  const ids = [];
+
+  for (const r of relatedProducts) {
+    if (!r?.RelatedProductId) continue;
+    const type = String(r.RelationshipType || '').toLowerCase();
+    if (!matcher(type)) continue;
+    const id = String(r.RelatedProductId).trim().toUpperCase();
+    if (!id || id === selfId || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+
+  if (limit && ids.length > limit) {
+    return fromEnd ? ids.slice(-limit) : ids.slice(0, limit);
+  }
+  return ids;
+}
+
 export function mapProduct(p) {
   const loc = p.LocalizedProperties?.[0] || {};
   const images = loc.Images || [];
@@ -278,15 +298,48 @@ export function mapProduct(p) {
   const allTime = (market.UsageData || []).find((u) => u.AggregateTimeSpan === 'AllTime');
   const classInd = (market.ContentRatings || []).find((r) => r.RatingSystem === 'DJCTQ' || r.RatingSystem === 'ClassInd');
   const { date, tba } = extractReleaseDate(p);
+  const price = extractPrice(p);
 
   const features = (p.Properties?.Attributes || [])
     .map((a) => FEATURE_LABELS[a.Name])
     .filter(Boolean);
 
-  const bundleIds = (market.RelatedProducts || [])
-    .filter((r) => r.RelationshipType === 'Bundle' && r.RelatedProductId)
-    .map((r) => r.RelatedProductId.toUpperCase())
-    .slice(0, 8);
+  const selfId = p.ProductId?.toUpperCase() || null;
+  const relatedProducts = market.RelatedProducts || [];
+
+  // Mantém bundleIds com até 8 itens para compatibilidade total com applyBundleInfo() e getGamePassStatus()
+  const bundleIds = extractRelatedIds(relatedProducts, selfId, (t) => t === 'bundle', {
+    limit: 8,
+    fromEnd: false,
+  });
+
+  // Extends / addOnParent apontam diretamente para o jogo base principal; Parent lista componentes do pacote
+  const extendsIds = extractRelatedIds(
+    relatedProducts,
+    selfId,
+    (t) => t === 'extends' || t === 'addonparent',
+    { limit: 6, fromEnd: false }
+  );
+  const rawParentIds = extractRelatedIds(relatedProducts, selfId, (t) => t === 'parent', {
+    limit: 16,
+    fromEnd: false,
+  });
+  const parentIds = [...new Set([...extendsIds, ...rawParentIds])].slice(0, 16);
+
+  // Microsoft Store anexa novas edições ao final do array Bundle; pegar os 20 mais recentes garante edições ativas
+  const recentBundleIds = extractRelatedIds(relatedProducts, selfId, (t) => t === 'bundle', {
+    limit: 20,
+    fromEnd: true,
+  });
+  const editionIds = [...new Set([...extendsIds, ...recentBundleIds, ...parentIds])].slice(0, 20);
+  const addonIds = extractRelatedIds(
+    relatedProducts,
+    selfId,
+    (t) => t === 'addon' || t === 'add-on',
+    { limit: 20, fromEnd: true }
+  );
+
+  const isBundle = (p.DisplaySkuAvailabilities || []).some((s) => Boolean(s.Sku?.Properties?.IsBundle));
 
   return {
     id: p.ProductId,
@@ -296,6 +349,9 @@ export function mapProduct(p) {
     description: loc.ProductDescription || loc.ShortDescription || '',
     shortDescription: loc.ShortDescription || '',
     category: translateCategory(p.Properties?.Category),
+    productKind: p.ProductKind || null,
+    isBundle,
+    hasDirectPrice: Boolean(price),
     releaseDate: date,
     releaseTba: tba,
     cover: cover ? imageUrl(cover.Uri, { w: 600 }) : null,
@@ -305,12 +361,15 @@ export function mapProduct(p) {
     screenshots: extractScreenshots(images, 8),
     rating: allTime && allTime.RatingCount > 0 ? { average: allTime.AverageRating, count: allTime.RatingCount } : null,
     ageRating: classInd?.RatingId?.split(':')[1] || null,
-    price: extractPrice(p),
+    price,
     inGamePass: extractInGamePass(p),
     downloadSizeBytes: extractDownloadSize(p),
     platforms: extractPlatforms(p),
     features: [...new Set(features)],
     bundleIds,
+    parentIds,
+    editionIds,
+    addonIds,
     slug: slugify(loc.ProductTitle) || null,
     storeUrl: `https://www.xbox.com/pt-BR/games/store/${slugify(loc.ProductTitle) || 'jogo'}/${p.ProductId}`,
   };
@@ -362,6 +421,7 @@ export async function getGame(id, signal) {
   const product = data.Products?.[0];
   if (!product) throw new Error('Jogo não encontrado na Microsoft Store.');
   const game = mapProduct(product);
+  setCachedProduct(game);
 
   // Se o jogo não tem data definida ou não tem preço (caso de hubs/jogos base), consulta as edições relacionadas
   if ((game.releaseTba || !game.price) && game.bundleIds?.length > 0) {
@@ -468,6 +528,508 @@ export async function getGamesByIds(ids, signal) {
   }
 
   return unique.map((id) => byId.get(id)).filter(Boolean);
+}
+
+const relatedEditionsCache = new Map();
+
+const EMPTY_RELATED_EDITIONS = Object.freeze({
+  baseGame: null,
+  editions: [],
+  addons: [],
+  isHubPage: false,
+  hasEarlyAccessOption: false,
+  hasBetterDealOption: false,
+});
+
+function normalizeRelatedTitle(title = '') {
+  return title
+    .toLowerCase()
+    .replace(/[®™©]/g, '')
+    .replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ')
+    .trim();
+}
+
+function normalizeEditionStem(title = '') {
+  return title
+    .toLowerCase()
+    .replace(/[®™©]/g, '')
+    .replace(/\s*\((windows|pc|xbox[^)]*|upgrade)\)/gi, '')
+    .replace(/^(?:pr[eé]-?venda|pre-order)\s+(?:de\s+|da\s+|do\s+)?/i, '')
+    .replace(
+      /^(?:(?:edi[cç][aã]o|edition|vers[aã]o|version|pacote|bundle|upgrade)\s+(?:padr[aã]o|standard|deluxe|digital\s+deluxe|digital\s+premium|premium(?:\s+plus)?|ultimate|gold|cofre|vault|collector'?s?|definitive|definitiva|complete|completa|especial|special)|(?:(?:digital\s+)?(?:padr[aã]o|standard|deluxe|premium(?:\s+plus)?|ultimate|gold|collector'?s?|definitive|definitiva|complete|completa)\s+(?:edition|edi[cç][aã]o|version|vers[aã]o|upgrade))|upgrade\s+(?:premium|deluxe|ultimate))\s+(?:de|da|do|of)\s+/i,
+      ''
+    )
+    .replace(
+      /\s*[-–—:]\s*(edi[cç][aã]o|edition|vers[aã]o|version|ultimate|deluxe|standard|padr[aã]o|cofre|vault|premium|gold|collector|definitive|definitiva|complete|completa|pacote|bundle|windows|xbox|pc|digital|pre-?order|pr[eé]-?venda|upgrade).*$/i,
+      ''
+    )
+    .replace(
+      /\s+(?:digital\s+)?(?:standard|padr[aã]o|deluxe|premium(?:\s+plus)?|ultimate|gold|cofre|vault|collector'?s?|definitive|definitiva|complete|completa|day\s+one|goty|pre-?order)\s+(?:edition|edi[cç][aã]o|version|vers[aã]o|upgrade)(?:\s+upgrade)?$/i,
+      ''
+    )
+    .replace(
+      /\s+(?:edi[cç][aã]o|edition)\s+(?:padr[aã]o|standard|deluxe|premium(?:\s+plus)?|ultimate|gold|definitive|definitiva|complete|completa|cofre|vault|digital(?:\s+deluxe|\s+premium)?)(?:\s+upgrade)?$/i,
+      ''
+    )
+    .replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ')
+    .trim();
+}
+
+function isUpgradeTitle(title = '') {
+  return (
+    /\b(?:upgrade|atualiza[cç][aã]o)\b/i.test(title) &&
+    !/\b(?:cross-?gen|gerac[aã]o|next-?gen|smart\s+delivery)\b/i.test(title)
+  );
+}
+
+function isTrialOrUtilityTitle(title = '') {
+  return /\b(?:beta|demo|teste\s+gr[aá]tis|free\s+trial|unlock\s+key|pre-?order\s+unlock|acesso\s+gratuito)\b/i.test(
+    title
+  );
+}
+
+function isCompanionOnlyTitle(title = '') {
+  return /\b(?:artbook|soundtrack|trilha\s+sonora|livro\s+de\s+arte)\b/i.test(title);
+}
+
+function classifyEditionTier(title = '') {
+  const t = title.toLowerCase();
+  if (
+    /\b(?:trilogy|trilogia|anthology|antologia|collection|cole[cç][aã]o|quadrilogy|saga)\b/i.test(t) ||
+    /\s+\+\s+/.test(title) ||
+    /\b(?:bundle|pacote)\b.*\b(?:and|e)\b/i.test(t) ||
+    /\b(?:and|e)\s+[a-z0-9].*\b(?:bundle|pacote|editions?)\b/i.test(t)
+  ) {
+    return { tierRank: 5, tierLabel: 'Coleção' };
+  }
+  if (
+    /\b(?:ultimate|definitive|definitiva|complete|completa|goty|game\s+of\s+the\s+year|collector'?s?|colecionador|all-in|legendary|lend[aá]ria|anniversary|anivers[aá]rio)\b/i.test(
+      t
+    )
+  ) {
+    return { tierRank: 4, tierLabel: 'Ultimate' };
+  }
+  if (/\b(?:premium|gold|ouro|cofre|vault|platinum|platina|royal|imperial|sovereign)\b/i.test(t)) {
+    return { tierRank: 3, tierLabel: 'Premium' };
+  }
+  if (/\b(?:deluxe|special|especial|limited|limitada|day\s+one|launch|champion|campe[aã]o)\b/i.test(t)) {
+    return { tierRank: 2, tierLabel: 'Deluxe' };
+  }
+  if (/\b(?:cross-?gen|multigera[cç][aã]o|bundle|pacote)\b/i.test(t) && !/\b(?:standard|padr[aã]o)\b/i.test(t)) {
+    return { tierRank: 1, tierLabel: 'Pacote' };
+  }
+  return { tierRank: 0, tierLabel: 'Padrão' };
+}
+
+function isPcOnlyGame(item) {
+  const platforms = item?.platforms || [];
+  if (platforms.length > 0 && platforms.every((pl) => pl === 'PC')) return true;
+  return /\((?:windows|pc)\)\s*$/i.test(item?.title || '');
+}
+
+function platformBucket(item) {
+  return isPcOnlyGame(item) ? 'pc' : 'console';
+}
+
+function pickPreferredCandidate(a, b, currentId) {
+  const aCurr = a.id.toUpperCase() === currentId;
+  const bCurr = b.id.toUpperCase() === currentId;
+  if (aCurr !== bCurr) return aCurr ? a : b;
+
+  const aPrice = a.price?.list ?? Infinity;
+  const bPrice = b.price?.list ?? Infinity;
+  if (aPrice !== bPrice) return aPrice < bPrice ? a : b;
+
+  const aDated = Boolean(a.releaseDate && !a.releaseTba);
+  const bDated = Boolean(b.releaseDate && !b.releaseTba);
+  if (aDated !== bDated) return aDated ? a : b;
+
+  if (aDated && bDated && a.releaseDate.getTime() !== b.releaseDate.getTime()) {
+    return a.releaseDate.getTime() < b.releaseDate.getTime() ? a : b;
+  }
+
+  return a;
+}
+
+/**
+ * Hidrata edições relacionadas, upgrades e DLCs/complementos de um jogo
+ * reutilizando getGamesByIds() e cache em memória de 10 minutos.
+ */
+export async function getRelatedEditions(game, signal) {
+  const selfId = game?.id?.toUpperCase();
+  if (!selfId) return EMPTY_RELATED_EDITIONS;
+
+  const cached = relatedEditionsCache.get(selfId);
+  if (cached && Date.now() - cached.at < PRODUCT_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const directIds = [
+    ...new Set([
+      ...(game.editionIds || []),
+      ...(game.addonIds || []),
+      ...(game.bundleIds || []),
+    ]),
+  ]
+    .map((id) => id?.toUpperCase())
+    .filter((id) => id && id !== selfId)
+    .slice(0, 20);
+
+  if (directIds.length === 0) {
+    relatedEditionsCache.set(selfId, { data: EMPTY_RELATED_EDITIONS, at: Date.now() });
+    return EMPTY_RELATED_EDITIONS;
+  }
+
+  const firstBatch = await getGamesByIds(directIds, signal);
+  if (signal?.aborted) return EMPTY_RELATED_EDITIONS;
+  const poolById = new Map();
+  for (const item of firstBatch) {
+    if (item?.id) poolById.set(item.id.toUpperCase(), item);
+  }
+
+  // Descobre hub/jogo base pai quando a página atual é uma edição específica (Standard/Deluxe/Premium) ou DLC
+  let parentHub = null;
+  for (const pid of game.parentIds || []) {
+    const candidate = poolById.get(pid.toUpperCase());
+    if (candidate && candidate.productKind === 'Game' && !candidate.isBundle) {
+      parentHub = candidate;
+      break;
+    }
+  }
+
+  // Se houver um hub pai (para listar edições irmãs) ou pacotes ativos cujos DLCs ainda não foram hidratados,
+  // faz no máximo 1 chamada em lote complementar (até 20 IDs, reaproveitando cache em memória)
+  const secondaryIds = [];
+  const seenSecondary = new Set([selfId, ...poolById.keys()]);
+
+  const enqueue = (ids, cap) => {
+    let added = 0;
+    for (const rawId of ids || []) {
+      const id = rawId?.toUpperCase();
+      if (!id || seenSecondary.has(id)) continue;
+      seenSecondary.add(id);
+      secondaryIds.push(id);
+      added += 1;
+      if (secondaryIds.length >= 20 || (cap && added >= cap)) break;
+    }
+  };
+
+  if (parentHub) {
+    // Prioriza os IDs mais recentes do hub (Microsoft Store anexa novas edições ao final)
+    enqueue([...(parentHub.editionIds || [])].reverse(), 18);
+    enqueue([...(parentHub.addonIds || [])].reverse(), 6);
+  }
+
+  // Coleta DLCs/Upgrades embutidos nas edições pagas do mesmo jogo (ignora coletâneas multi-jogo tier 5 para não vazar outros jogos)
+  const pricedBundles = firstBatch
+    .filter(
+      (item) =>
+        item?.hasDirectPrice &&
+        item.productKind === 'Game' &&
+        item.isBundle &&
+        classifyEditionTier(item.title).tierRank < 5 &&
+        item.parentIds?.length > 0 &&
+        item.parentIds.length <= 12
+    )
+    .sort((a, b) => a.parentIds.length - b.parentIds.length);
+
+  for (const b of pricedBundles) {
+    enqueue(b.parentIds, 8);
+    if (secondaryIds.length >= 20) break;
+  }
+
+  if (secondaryIds.length > 0 && !signal?.aborted) {
+    try {
+      const secondBatch = await getGamesByIds(secondaryIds, signal);
+      if (signal?.aborted) return EMPTY_RELATED_EDITIONS;
+      for (const item of secondBatch) {
+        if (item?.id) poolById.set(item.id.toUpperCase(), item);
+      }
+      // Aproveita sem custo extra quaisquer DLCs já aquecidos no cache em memória pelos bundles do mesmo jogo
+      for (const item of secondBatch) {
+        if (
+          !item?.hasDirectPrice ||
+          item.productKind !== 'Game' ||
+          !item.isBundle ||
+          classifyEditionTier(item.title).tierRank >= 5
+        ) {
+          continue;
+        }
+        for (const pid of item.parentIds || []) {
+          const key = pid?.toUpperCase();
+          if (!key || key === selfId || poolById.has(key)) continue;
+          const cachedItem = getCachedProduct(key);
+          if (cachedItem) poolById.set(key, cachedItem);
+        }
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+    }
+  }
+
+  // Proteção contra hubs de franquia gigante (ex: Call of Duty HQ) para não misturar títulos diferentes da franquia
+  const isMegaFranchiseHub = Boolean(
+    parentHub &&
+      !parentHub.hasDirectPrice &&
+      (parentHub.editionIds?.length || 0) >= 20 &&
+      game.isBundle
+  );
+  const currentStem = normalizeEditionStem(game.title);
+  const hubStem = parentHub ? normalizeEditionStem(parentHub.title) : '';
+  const shouldFilterByStem = Boolean(
+    isMegaFranchiseHub && currentStem && hubStem && currentStem !== hubStem && currentStem.startsWith(hubStem)
+  );
+
+  // Monta universo de candidatos compráveis (incluindo a própria página se ela tiver preço direto)
+  const allCandidates = [...poolById.values()];
+  if (game.hasDirectPrice && game.price) {
+    allCandidates.push(game);
+  }
+
+  const purchasable = allCandidates.filter((item) => {
+    if (!item?.id || !item.hasDirectPrice || !item.price || typeof item.price.list !== 'number') {
+      return false;
+    }
+    if (shouldFilterByStem && item.id.toUpperCase() !== selfId) {
+      const itemStem = normalizeEditionStem(item.title);
+      if (itemStem && !itemStem.includes(currentStem) && !currentStem.includes(itemStem)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const baseProductId =
+    parentHub?.id?.toUpperCase() ||
+    (!game.isBundle && game.productKind === 'Game' ? selfId : null);
+
+  // Estima o MSRP de referência da edição padrão para distinguir Upgrades puros de edições completas mal nomeadas
+  const nonUpgradeGames = purchasable.filter((item) => {
+    if (item.productKind !== 'Game') return false;
+    if (
+      baseProductId &&
+      item.isBundle &&
+      item.parentIds?.length > 0 &&
+      !item.parentIds.includes(baseProductId)
+    ) {
+      return false;
+    }
+    return (
+      !isUpgradeTitle(item.title) &&
+      !isTrialOrUtilityTitle(item.title) &&
+      !isCompanionOnlyTitle(item.title)
+    );
+  });
+  const baseGameCandidates = nonUpgradeGames
+    .filter((item) => classifyEditionTier(item.title).tierRank <= 1)
+    .sort((a, b) => (a.price.msrp || a.price.list) - (b.price.msrp || b.price.list));
+  const referenceBaseMsrp =
+    baseGameCandidates[0]?.price?.msrp ||
+    baseGameCandidates[0]?.price?.list ||
+    nonUpgradeGames[0]?.price?.msrp ||
+    0;
+
+  const rawEditions = [];
+  const rawAddons = [];
+
+  for (const item of purchasable) {
+    const titleIsUpgrade = isUpgradeTitle(item.title);
+    const isGameKind = item.productKind === 'Game';
+    const itemMsrp = item.price.msrp || item.price.list;
+
+    // Bundle que não inclui o jogo base (ex: pacote apenas de expansão + artbook) pertence a DLCs/Complementos
+    const isDlcOnlyBundle = Boolean(
+      baseProductId &&
+        item.isBundle &&
+        item.parentIds?.length > 0 &&
+        !item.parentIds.includes(baseProductId)
+    );
+
+    const isPureUpgrade =
+      titleIsUpgrade &&
+      (!isGameKind ||
+        isDlcOnlyBundle ||
+        (referenceBaseMsrp > 0
+          ? itemMsrp < referenceBaseMsrp * 0.85
+          : /^\s*(?:pacote\s+de\s+)?upgrade\b|\(upgrade\)\s*$/i.test(item.title)));
+
+    if (
+      isGameKind &&
+      !isDlcOnlyBundle &&
+      !isPureUpgrade &&
+      !isTrialOrUtilityTitle(item.title) &&
+      !isCompanionOnlyTitle(item.title)
+    ) {
+      rawEditions.push(item);
+    } else if (
+      isPureUpgrade ||
+      isDlcOnlyBundle ||
+      item.productKind === 'Durable' ||
+      item.productKind === 'Consumable' ||
+      (isGameKind && isCompanionOnlyTitle(item.title))
+    ) {
+      if (!isTrialOrUtilityTitle(item.title)) {
+        rawAddons.push({ ...item, isUpgrade: isPureUpgrade, isDlcBundle: isDlcOnlyBundle });
+      }
+    }
+  }
+
+  // Deduplica edições por título normalizado + plataforma (mantendo Xbox e PC separados quando ambos existem)
+  const dedupeList = (items, includePlatform) => {
+    const map = new Map();
+    for (const item of items) {
+      const key = `${normalizeRelatedTitle(item.title)}::${includePlatform ? platformBucket(item) : 'all'}`;
+      const existing = map.get(key);
+      map.set(key, existing ? pickPreferredCandidate(existing, item, selfId) : item);
+    }
+    return [...map.values()];
+  };
+
+  const uniqueEditions = dedupeList(rawEditions, true);
+  const uniqueAddons = dedupeList(rawAddons, false);
+
+  // Define a edição padrão de referência para calcular Acesso Antecipado (-Xd) e "Melhor que a Padrão"
+  const primaryStem = normalizeEditionStem(parentHub?.title || game.title);
+  const matchesPrimaryStem = (item) => {
+    if (!primaryStem) return false;
+    const norm = normalizeRelatedTitle(item.title);
+    const stem = normalizeEditionStem(item.title);
+    return stem === primaryStem || norm.includes(primaryStem);
+  };
+  const hasConsoleEdition = uniqueEditions.some((e) => !isPcOnlyGame(e));
+  const standardCandidates = uniqueEditions
+    .filter((e) => classifyEditionTier(e.title).tierRank < 5)
+    .filter((e) => !hasConsoleEdition || !isPcOnlyGame(e))
+    .sort((a, b) => {
+      const aMatch = matchesPrimaryStem(a);
+      const bMatch = matchesPrimaryStem(b);
+      if (aMatch !== bMatch) return aMatch ? -1 : 1;
+      const tierDiff = classifyEditionTier(a.title).tierRank - classifyEditionTier(b.title).tierRank;
+      if (tierDiff !== 0) return tierDiff;
+      const msrpDiff = (a.price.msrp || a.price.list) - (b.price.msrp || b.price.list);
+      if (msrpDiff !== 0) return msrpDiff;
+      if (a.isBundle !== b.isBundle) return a.isBundle ? 1 : -1;
+      return a.price.list - b.price.list;
+    });
+
+  const referenceEdition = standardCandidates[0] || uniqueEditions[0] || null;
+  const referenceTierRank = referenceEdition ? classifyEditionTier(referenceEdition.title).tierRank : 0;
+  const referenceMsrp = referenceEdition ? referenceEdition.price?.msrp || referenceEdition.price?.list || 0 : 0;
+
+  const baseReleaseDate =
+    (referenceEdition?.releaseDate && !referenceEdition.releaseTba && referenceEdition.releaseDate) ||
+    (parentHub?.releaseDate && !parentHub.releaseTba && parentHub.releaseDate) ||
+    (!game.hasDirectPrice && game.releaseDate && !game.releaseTba && game.releaseDate) ||
+    null;
+
+  const nowMs = Date.now();
+  const isUpcomingBase = Boolean(baseReleaseDate && baseReleaseDate.getTime() > nowMs);
+
+  const enrichItem = (item, { isAddon = false } = {}) => {
+    const isCurrent = item.id.toUpperCase() === selfId;
+    const pcOnly = isPcOnlyGame(item);
+    let { tierRank, tierLabel } = isAddon
+      ? {
+          tierRank: item.isUpgrade ? 0 : 1,
+          tierLabel: item.isUpgrade ? 'Upgrade' : item.isDlcBundle ? 'Pacote DLC' : 'DLC',
+        }
+      : classifyEditionTier(item.title);
+
+    // Edições bundle nomeadas com expansão (ex: "Shadow of the Erdtree Edition", "Craaghelm Edition")
+    // que custam mais no preço cheio que a edição base sobem para tier 1 ("Edição + DLC")
+    if (
+      !isAddon &&
+      tierRank === 0 &&
+      referenceEdition &&
+      item.id.toUpperCase() !== referenceEdition.id.toUpperCase() &&
+      item.isBundle &&
+      !/\b(?:standard|padr[aã]o)\b/i.test(item.title) &&
+      referenceMsrp > 0 &&
+      (item.price.msrp || item.price.list) > referenceMsrp * 1.05
+    ) {
+      tierRank = 1;
+      tierLabel = 'Edição + DLC';
+    }
+
+    const discountPercent =
+      item.price.msrp > item.price.list && item.price.msrp > 0
+        ? Math.round((1 - item.price.list / item.price.msrp) * 100)
+        : 0;
+
+    let earlyAccessDays = 0;
+    if (isUpcomingBase && baseReleaseDate && item.releaseDate && !item.releaseTba) {
+      const diffDays = Math.round((baseReleaseDate.getTime() - item.releaseDate.getTime()) / 86400000);
+      if (diffDays >= 1 && diffDays <= 14) {
+        earlyAccessDays = diffDays;
+      }
+    }
+
+    let isBetterDealThanBase = false;
+    let priceDiffVsBase = null;
+    if (
+      !isAddon &&
+      referenceEdition &&
+      item.id.toUpperCase() !== referenceEdition.id.toUpperCase() &&
+      referenceEdition.price?.list > 0 &&
+      item.price.list > 0 &&
+      (item.price.msrp || item.price.list) >= referenceMsrp &&
+      tierRank > referenceTierRank &&
+      (!hasConsoleEdition || !pcOnly)
+    ) {
+      priceDiffVsBase = item.price.list - referenceEdition.price.list;
+      if (priceDiffVsBase <= 0) {
+        isBetterDealThanBase = true;
+      }
+    }
+
+    return {
+      ...item,
+      isCurrent,
+      isAddon,
+      isUpgrade: Boolean(item.isUpgrade),
+      isPcOnly: pcOnly,
+      tierRank,
+      tierLabel,
+      discountPercent,
+      earlyAccessDays,
+      isBetterDealThanBase,
+      priceDiffVsBase,
+    };
+  };
+
+  const editions = uniqueEditions
+    .map((e) => enrichItem(e, { isAddon: false }))
+    .sort((a, b) => {
+      if (a.tierRank !== b.tierRank) return a.tierRank - b.tierRank;
+      if (a.isPcOnly !== b.isPcOnly) return a.isPcOnly ? 1 : -1;
+      const msrpDiff = (a.price.msrp || a.price.list) - (b.price.msrp || b.price.list);
+      if (msrpDiff !== 0) return msrpDiff;
+      return a.price.list - b.price.list;
+    });
+
+  const addons = uniqueAddons
+    .map((a) => enrichItem(a, { isAddon: true }))
+    .sort((a, b) => {
+      if (a.isUpgrade !== b.isUpgrade) return a.isUpgrade ? -1 : 1;
+      if (a.earlyAccessDays !== b.earlyAccessDays) return b.earlyAccessDays - a.earlyAccessDays;
+      if (a.discountPercent !== b.discountPercent) return b.discountPercent - a.discountPercent;
+      return (b.price.msrp || b.price.list) - (a.price.msrp || a.price.list);
+    });
+
+  const result = {
+    baseGame: referenceEdition || parentHub || null,
+    editions,
+    addons,
+    isHubPage: !game.hasDirectPrice,
+    hasEarlyAccessOption:
+      editions.some((e) => e.earlyAccessDays > 0) || addons.some((a) => a.earlyAccessDays > 0),
+    hasBetterDealOption: editions.some((e) => e.isBetterDealThanBase),
+  };
+
+  if (!signal?.aborted) {
+    relatedEditionsCache.set(selfId, { data: result, at: Date.now() });
+  }
+  return result;
 }
 
 export const REGIONAL_MARKETS = [

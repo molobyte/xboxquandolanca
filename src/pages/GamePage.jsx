@@ -15,7 +15,7 @@ import {
   Subtitles,
   TrendingDown,
 } from 'lucide-react';
-import { getGame } from '../lib/xbox.js';
+import { getGame, getRelatedEditions } from '../lib/xbox.js';
 import { navigate, sectionPath } from '../lib/router.js';
 import { recordRecentGame } from '../lib/portal.js';
 import PortalHeader from '../components/PortalHeader.jsx';
@@ -28,6 +28,7 @@ import PriceHistoryChart from '../components/PriceHistoryChart.jsx';
 import RewardsCashbackCard from '../components/RewardsCashbackCard.jsx';
 import GameReceptionCard from '../components/GameReceptionCard.jsx';
 import GamePassStatusCard from '../components/GamePassStatusCard.jsx';
+import GameEditionsCard from '../components/GameEditionsCard.jsx';
 import { getGamePassStatus } from '../lib/gamePassStatus.js';
 
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
@@ -217,6 +218,7 @@ function GameDetails({ game }) {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [gpStatus, setGpStatus] = useState(null);
   const [loadingGpStatus, setLoadingGpStatus] = useState(true);
+  const [relatedEditions, setRelatedEditions] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
   const [copied, setCopied] = useState(false);
 
@@ -224,10 +226,12 @@ function GameDetails({ game }) {
     if (!game) return;
     let active = true;
     const gpController = new AbortController();
+    const editionsController = new AbortController();
     setLoadingHistory(true);
     setPriceHistory(null);
     setGpStatus(null);
     setLoadingGpStatus(true);
+    setRelatedEditions(null);
     setActiveTab('all');
     setExpanded(false);
     getPriceHistory({ title: game.title, slug: game.slug })
@@ -247,11 +251,19 @@ function GameDetails({ game }) {
       .finally(() => {
         if (active) setLoadingGpStatus(false);
       });
+    getRelatedEditions(game, editionsController.signal)
+      .then((data) => {
+        if (active) setRelatedEditions(data);
+      })
+      .catch(() => {
+        if (active) setRelatedEditions(null);
+      });
     return () => {
       active = false;
       gpController.abort();
+      editionsController.abort();
     };
-  }, [game?.id, game?.title, game?.slug]);
+  }, [game]);
 
   const copyShareLink = async () => {
     try {
@@ -519,6 +531,13 @@ function GameDetails({ game }) {
               loadingHistory={loadingHistory}
             />
           </div>
+
+          {/* Comparador de Edições, Acesso Antecipado e DLCs/Upgrades */}
+          <GameEditionsCard
+            game={game}
+            relatedData={relatedEditions}
+            className="order-3 lg:order-none lg:mt-5"
+          />
 
           {/* Bloco 4 no Mobile: Abas + Gráfico + Cashback + Sobre o Jogo */}
           <div className="order-4 min-w-0 lg:order-none">
