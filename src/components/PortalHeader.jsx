@@ -70,7 +70,7 @@ export default function PortalHeader({
   const positionClass = overlayHero ? 'fixed inset-x-0 top-0 z-40' : 'sticky top-0 z-40';
   const surfaceClass =
     overlayHero && !scrolled
-      ? 'border-b border-transparent bg-gradient-to-b from-[#060807]/85 via-[#060807]/40 to-transparent'
+      ? 'border-b border-transparent bg-linear-to-b from-[#060807]/85 via-[#060807]/40 to-transparent'
       : 'border-b border-white/[0.06] bg-[#080a09]/80 shadow-[0_12px_36px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl';
 
   return (

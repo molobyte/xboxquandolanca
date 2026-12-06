@@ -154,7 +154,7 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
           onClick={() => setIsOpen((v) => !v)}
           aria-expanded={isOpen}
           aria-controls="game-editions-panel"
-          className="group flex w-full items-center justify-between gap-2.5 px-4 py-3.5 text-left transition hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-xbox-neon/60 sm:px-5 sm:py-4"
+          className="group flex w-full items-center justify-between gap-2.5 px-4 py-3.5 text-left transition hover:bg-white/[0.03] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-xbox-neon/60 sm:px-5 sm:py-4"
         >
           <span className="flex min-w-0 items-center gap-2">
             {hasEditions ? (
@@ -266,7 +266,7 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
 
               {earlyAccessOption &&
                 (earlyAccessOption.isCurrent ? (
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90">
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-linear-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90">
                     <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
                     <span>
                       <strong className="font-semibold text-amber-200">
@@ -283,7 +283,7 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
                   <a
                     href={gamePath(earlyAccessOption.id)}
                     onClick={(e) => handleEditionClick(e, earlyAccessOption.id)}
-                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90 transition hover:border-amber-300/45 hover:from-amber-500/[0.2]"
+                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-amber-400/30 bg-linear-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90 transition hover:border-amber-300/45 hover:from-amber-500/[0.2]"
                   >
                     <span className="flex min-w-0 items-start gap-2">
                       <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
@@ -306,7 +306,7 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
                 <a
                   href={gamePath(bestPromoOption.id)}
                   onClick={(e) => handleEditionClick(e, bestPromoOption.id)}
-                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-xbox-neon/35 bg-gradient-to-r from-xbox-green/[0.22] via-xbox-green/[0.09] to-transparent px-3 py-2 text-[11px] leading-relaxed text-xbox-mint transition hover:border-xbox-neon/50 hover:from-xbox-green/[0.3]"
+                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-xbox-neon/35 bg-linear-to-r from-xbox-green/[0.22] via-xbox-green/[0.09] to-transparent px-3 py-2 text-[11px] leading-relaxed text-xbox-mint transition hover:border-xbox-neon/50 hover:from-xbox-green/[0.3]"
                 >
                   <span className="flex min-w-0 items-start gap-2">
                     <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-xbox-neon" />
@@ -381,11 +381,11 @@ function EditionRow({ item, showDate, showPlatformBadge }) {
     : undefined;
 
   const rowSurfaceClass = item.isCurrent
-    ? 'border border-xbox-neon/40 bg-gradient-to-r from-xbox-green/[0.2] via-xbox-green/[0.08] to-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+    ? 'border border-xbox-neon/40 bg-linear-to-r from-xbox-green/[0.2] via-xbox-green/[0.08] to-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
     : item.isBetterDealThanBase
-      ? 'liquid-glass-subtle !border-xbox-neon/30 hover:!border-xbox-neon/50 hover:bg-xbox-green/[0.09]'
+      ? 'liquid-glass-subtle border-xbox-neon/30! hover:border-xbox-neon/50! hover:bg-xbox-green/[0.09]'
       : item.earlyAccessDays > 0
-        ? 'liquid-glass-subtle !border-amber-400/25 hover:!border-amber-300/45 hover:bg-amber-500/[0.07]'
+        ? 'liquid-glass-subtle border-amber-400/25! hover:border-amber-300/45! hover:bg-amber-500/[0.07]'
         : 'liquid-glass-subtle hover:border-white/20 hover:bg-white/[0.06]';
 
   const content = (

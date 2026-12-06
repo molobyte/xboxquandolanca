@@ -194,8 +194,8 @@ export default function GamePage({ id }) {
             alt=""
             className="h-full w-full scale-105 object-cover opacity-25 blur-[2px] animate-fade-in"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#080a09]/55 via-[#080a09]/85 to-[#080a09]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#080a09] via-transparent to-[#080a09]/85" />
+          <div className="absolute inset-0 bg-linear-to-b from-[#080a09]/55 via-[#080a09]/85 to-[#080a09]" />
+          <div className="absolute inset-0 bg-linear-to-r from-[#080a09] via-transparent to-[#080a09]/85" />
         </div>
       )}
 
@@ -767,7 +767,7 @@ function PriceCardsGrid({ game, priceHistory, loadingHistory }) {
           href={game.storeUrl}
           target="_blank"
           rel="noreferrer"
-          className="group relative flex min-w-0 flex-col justify-center bg-gradient-to-br from-xbox-green/[0.26] via-xbox-green/[0.1] to-transparent px-2.5 py-2.5 transition hover:from-xbox-green/[0.36] hover:via-xbox-green/[0.16] sm:px-4 sm:py-3.5"
+          className="group relative flex min-w-0 flex-col justify-center bg-linear-to-br from-xbox-green/[0.26] via-xbox-green/[0.1] to-transparent px-2.5 py-2.5 transition hover:from-xbox-green/[0.36] hover:via-xbox-green/[0.16] sm:px-4 sm:py-3.5"
           title="Abrir página oficial na loja Xbox"
         >
           <div className="flex items-center justify-between gap-1">
@@ -818,7 +818,7 @@ function PriceCardsGrid({ game, priceHistory, loadingHistory }) {
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="font-display text-sm font-semibold tracking-tight text-white/95 sm:text-xl">
               {loadingHistory && !priceHistory ? (
-                <span className="inline-block h-4 w-14 animate-pulse rounded bg-white/10 sm:h-5 sm:w-20" />
+                <span className="inline-block h-4 w-14 animate-pulse rounded-sm bg-white/10 sm:h-5 sm:w-20" />
               ) : priceHistory?.lowestPrice != null ? (
                 formatPrice(priceHistory.lowestPrice)
               ) : (
@@ -844,7 +844,7 @@ function PriceCardsGrid({ game, priceHistory, loadingHistory }) {
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="font-display text-sm font-semibold tracking-tight text-white/75 sm:text-xl">
               {loadingHistory && !priceHistory ? (
-                <span className="inline-block h-4 w-14 animate-pulse rounded bg-white/10 sm:h-5 sm:w-20" />
+                <span className="inline-block h-4 w-14 animate-pulse rounded-sm bg-white/10 sm:h-5 sm:w-20" />
               ) : priceHistory?.highestPrice != null ? (
                 formatPrice(priceHistory.highestPrice)
               ) : (

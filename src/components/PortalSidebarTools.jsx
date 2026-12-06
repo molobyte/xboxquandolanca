@@ -154,7 +154,7 @@ export function RewardsCalculatorWidget({ expanded = false }) {
           onChange={(e) => setRawValue(e.target.value.replace(/[^0-9.,]/g, ''))}
           placeholder="299,00"
           aria-label="Valor do jogo em reais"
-          className="w-full bg-transparent px-2 py-2.5 font-display text-lg font-bold text-white outline-none"
+          className="w-full bg-transparent px-2 py-2.5 font-display text-lg font-bold text-white outline-hidden"
         />
       </div>
 

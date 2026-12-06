@@ -302,7 +302,7 @@ export default function PriceHistoryChart({ data, scheduledPriceChangeDate = nul
         {/* Tooltip flutuante */}
         {hoveredPoint && (
           <div
-            className="liquid-glass pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full transform rounded-xl px-3 py-1.5 text-center text-xs transition-all duration-75"
+            className="liquid-glass pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-1.5 text-center text-xs transition-all duration-75"
             style={{
               left: `${hoveredPoint.x}px`,
               top: `${Math.max(30, hoveredPoint.y - 12)}px`,

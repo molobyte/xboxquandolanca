@@ -83,7 +83,7 @@ export default function GamePortalCard({
         )}
 
         {/* Scrim de profundidade suave */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060807] via-[#060807]/50 via-40% to-black/10" />
+        <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#060807] via-[#060807]/50 via-40% to-black/10" />
 
         {/* Badge superior direito */}
         <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3 sm:gap-2">
@@ -181,7 +181,7 @@ export default function GamePortalCard({
             </div>
           )}
           {discountPct && (
-            <span className="absolute left-1.5 top-1.5 rounded-md bg-xbox-green/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+            <span className="absolute left-1.5 top-1.5 rounded-md bg-xbox-green/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
               -{discountPct}%
             </span>
           )}
@@ -257,7 +257,7 @@ export default function GamePortalCard({
       )}
 
       {/* Gradiente atmosférico suave */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060807] via-[#060807]/60 via-45% to-[#060807]/20" />
+      <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#060807] via-[#060807]/60 via-45% to-[#060807]/20" />
 
       {/* Topo: Badges */}
       <div className="relative z-10 flex items-start justify-between gap-2">

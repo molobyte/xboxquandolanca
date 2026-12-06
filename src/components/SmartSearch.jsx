@@ -180,7 +180,7 @@ export default function SmartSearch({
             placeholder ||
             (big ? 'Busque qualquer jogo Xbox ou cole o link da Microsoft Store…' : 'Buscar jogo ou colar URL…')
           }
-          className={`w-full min-w-0 bg-transparent text-left font-sans text-white outline-none placeholder:text-white/40 ${
+          className={`w-full min-w-0 bg-transparent text-left font-sans text-white outline-hidden placeholder:text-white/40 ${
             isHero ? 'text-base sm:text-lg' : big ? 'text-base' : 'text-base sm:text-xs'
           }`}
           role="combobox"

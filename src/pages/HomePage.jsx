@@ -289,7 +289,7 @@ function HeroSearchSection({ bgSlides, activeBgIndex, recentGames }) {
 
         {/* Scrim radial e vertical em tons Xbox para leitura nítida da busca */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(8,11,9,0.5)_0%,rgba(8,11,9,0.82)_72%,rgba(10,13,11,0.96)_100%)]" />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070908]/80 via-[#080b09]/30 to-[#0a0d0b]" />
+        <div className="absolute inset-0 bg-linear-to-b from-[#070908]/80 via-[#080b09]/30 to-[#0a0d0b]" />
       </div>
 
       {/* Conteúdo central focado na busca */}
@@ -663,7 +663,7 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-base font-medium text-white outline-none focus:border-white/25 sm:text-xs"
+            className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-base font-medium text-white outline-hidden focus:border-white/25 sm:text-xs"
           >
             <option value="soonest" className="bg-[#0e1210]">Mais próximos primeiro</option>
             <option value="alpha" className="bg-[#0e1210]">Ordem alfabética (A-Z)</option>

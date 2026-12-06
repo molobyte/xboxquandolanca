@@ -90,13 +90,13 @@ export default function GameReceptionCard({ reviews, howLongToBeat, loading = fa
   if (loading && !hasReviews && !hasHltb) {
     return (
       <div className="liquid-glass min-w-0 animate-pulse rounded-2xl p-3.5 sm:p-4">
-        <div className="h-3 w-32 rounded bg-white/[0.06]" />
+        <div className="h-3 w-32 rounded-sm bg-white/[0.06]" />
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           <div className="h-16 rounded-xl bg-white/[0.04]" />
           <div className="h-16 rounded-xl bg-white/[0.04]" />
         </div>
         <div className="mt-3 border-t border-white/[0.06] pt-3">
-          <div className="h-3 w-28 rounded bg-white/[0.06]" />
+          <div className="h-3 w-28 rounded-sm bg-white/[0.06]" />
           <div className="mt-2.5 h-20 rounded-xl bg-white/[0.04]" />
         </div>
       </div>

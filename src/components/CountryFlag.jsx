@@ -20,7 +20,7 @@ export default function CountryFlag({ code, className = 'w-4 h-3' }) {
     <img
       src={item.src}
       alt={`Bandeira de ${item.label}`}
-      className={`inline-block shrink-0 rounded-[2px] object-cover shadow-sm ring-1 ring-white/20 ${className}`}
+      className={`inline-block shrink-0 rounded-[2px] object-cover shadow-xs ring-1 ring-white/20 ${className}`}
       loading="lazy"
     />
   );

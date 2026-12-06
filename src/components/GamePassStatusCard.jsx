@@ -87,10 +87,10 @@ export default function GamePassStatusCard({
 
   const effectiveDisplayDate = gpDate || (!releaseTba && releaseDate ? releaseDate : null);
 
-  const outerBorderCls = isLeaving ? '!border-rose-400/25' : '!border-xbox-neon/25';
+  const outerBorderCls = isLeaving ? 'border-rose-400/25!' : 'border-xbox-neon/25!';
   const innerGradientCls = isLeaving
-    ? 'bg-gradient-to-br from-red-500/[0.22] via-rose-500/[0.08] to-transparent'
-    : 'bg-gradient-to-br from-xbox-green/[0.24] via-xbox-green/[0.09] to-transparent';
+    ? 'bg-linear-to-br from-red-500/[0.22] via-rose-500/[0.08] to-transparent'
+    : 'bg-linear-to-br from-xbox-green/[0.24] via-xbox-green/[0.09] to-transparent';
 
   return (
     <div className={`liquid-glass w-full overflow-hidden rounded-2xl ${outerBorderCls}`}>
