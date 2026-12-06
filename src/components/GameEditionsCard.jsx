@@ -68,10 +68,15 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
   const hasAddons = addons.length > 0;
 
   const isCurrentInAddons = addons.some((a) => a.isCurrent);
+  const [isOpen, setIsOpen] = useState(false);
   const [activeView, setActiveView] = useState(() =>
     !hasEditions || (isCurrentInAddons && !editions.some((e) => e.isCurrent)) ? 'addons' : 'editions'
   );
   const [expandedList, setExpandedList] = useState(false);
+
+  useEffect(() => {
+    setIsOpen(false);
+  }, [game?.id]);
 
   useEffect(() => {
     setActiveView(
@@ -128,6 +133,8 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
   const visibleItems = expandedList ? items : items.slice(0, initialLimit);
   const hiddenCount = Math.max(0, items.length - visibleItems.length);
 
+  const totalOptions = editions.length + addons.length;
+
   const headingTitle =
     hasEditions && hasAddons
       ? 'Edições, Upgrades & DLCs'
@@ -138,176 +145,221 @@ export default function GameEditionsCard({ game, relatedData, className = '' }) 
   return (
     <section
       aria-labelledby="game-editions-heading"
-      className={`liquid-glass animate-fade-in min-w-0 rounded-2xl p-4 sm:p-5 ${className}`.trim()}
+      className={`liquid-glass animate-fade-in min-w-0 overflow-hidden rounded-2xl ${className}`.trim()}
     >
-      {/* Cabeçalho alinhado aos cards Liquid Glass do portal */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.06] pb-3.5">
-        <div className="flex min-w-0 items-center gap-2">
-          {hasEditions ? (
-            <Layers className="h-4 w-4 shrink-0 text-xbox-neon" />
-          ) : (
-            <Package className="h-4 w-4 shrink-0 text-xbox-neon" />
-          )}
-          <h2
-            id="game-editions-heading"
-            className="truncate font-display text-sm font-semibold tracking-tight text-white sm:text-base"
-          >
-            {headingTitle}
-          </h2>
-        </div>
-
-        {hasEditions && hasAddons ? (
-          <div className="liquid-pill-bar flex items-center gap-0.5 rounded-full p-0.5 sm:p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveView('editions');
-                setExpandedList(false);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
-                activeView === 'editions'
-                  ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                  : 'text-white/55 hover:text-white'
-              }`}
+      {/* Cabeçalho retrátil (começa recolhido para manter a página mais limpa) */}
+      <h2 className="m-0">
+        <button
+          type="button"
+          onClick={() => setIsOpen((v) => !v)}
+          aria-expanded={isOpen}
+          aria-controls="game-editions-panel"
+          className="group flex w-full items-center justify-between gap-2.5 px-4 py-3.5 text-left transition hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-xbox-neon/60 sm:px-5 sm:py-4"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {hasEditions ? (
+              <Layers className="h-4 w-4 shrink-0 text-xbox-neon" />
+            ) : (
+              <Package className="h-4 w-4 shrink-0 text-xbox-neon" />
+            )}
+            <span
+              id="game-editions-heading"
+              className="truncate font-display text-sm font-semibold tracking-tight text-white sm:text-base"
             >
-              <span>Edições</span>
-              <span className="font-mono text-[10px] text-white/60">{editions.length}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveView('addons');
-                setExpandedList(false);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
-                activeView === 'addons'
-                  ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                  : 'text-white/55 hover:text-white'
-              }`}
-            >
-              <span>DLCs &amp; Upgrades</span>
-              <span className="font-mono text-[10px] text-white/60">{addons.length}</span>
-              {addonsHaveEarlyAccess && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-amber-300"
-                  title="Há upgrade com Acesso Antecipado"
-                />
-              )}
-            </button>
-          </div>
-        ) : (
-          <span className="liquid-glass-subtle rounded-full px-2.5 py-0.5 font-mono text-[11px] text-white/65">
-            {items.length} {items.length === 1 ? 'opção' : 'opções'}
+              {headingTitle}
+            </span>
           </span>
-        )}
-      </div>
 
-      {/* Avisos contextuais de alto valor (Hub sem preço direto / Acesso Antecipado / Melhor Oferta) */}
-      {(isHubPage || earlyAccessOption || bestPromoOption) && (
-        <div className="mt-3 space-y-2">
-          {isHubPage && hasEditions && (
-            <div className="liquid-glass-subtle flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed text-white/65">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/45" />
-              <span>
-                Esta é a página base (hub) sem venda avulsa na loja. Escolha uma edição abaixo para consultar preço, contagem regressiva e Truque da Nova Zelândia exatos.
+          <span className="flex shrink-0 items-center gap-2">
+            {!isOpen && earlyAccessOption && !earlyAccessOption.isCurrent && (
+              <span className="hidden items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 sm:inline-flex">
+                <Zap className="h-2.5 w-2.5 text-amber-300" />
+                <span>-{earlyAccessOption.earlyAccessDays}d</span>
               </span>
+            )}
+
+            {!isOpen &&
+              !(earlyAccessOption && !earlyAccessOption.isCurrent) &&
+              bestPromoOption &&
+              !bestPromoOption.isCurrent && (
+                <span className="hidden items-center gap-1 rounded-full border border-xbox-neon/35 bg-xbox-neon/15 px-2 py-0.5 text-[10px] font-semibold text-xbox-neon sm:inline-flex">
+                  <Sparkles className="h-2.5 w-2.5" />
+                  <span>Melhor oferta</span>
+                </span>
+              )}
+
+            <span className="liquid-glass-subtle rounded-full px-2.5 py-0.5 font-mono text-[11px] text-white/65">
+              {totalOptions} {totalOptions === 1 ? 'opção' : 'opções'}
+            </span>
+
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-white/65 transition group-hover:border-white/15 group-hover:bg-white/[0.08] group-hover:text-white">
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                  isOpen ? 'rotate-180 text-xbox-neon' : ''
+                }`}
+              />
+            </span>
+          </span>
+        </button>
+      </h2>
+
+      {isOpen && (
+        <div
+          id="game-editions-panel"
+          className="animate-fade-in border-t border-white/[0.06] px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5 sm:pt-4"
+        >
+          {/* Alternador entre Edições e DLCs & Upgrades (quando ambos existem) */}
+          {hasEditions && hasAddons && (
+            <div className="mb-3.5 flex items-center">
+              <div className="liquid-pill-bar inline-flex items-center gap-0.5 rounded-full p-0.5 sm:p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView('editions');
+                    setExpandedList(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
+                    activeView === 'editions'
+                      ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'text-white/55 hover:text-white'
+                  }`}
+                >
+                  <span>Edições</span>
+                  <span className="font-mono text-[10px] text-white/60">{editions.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView('addons');
+                    setExpandedList(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
+                    activeView === 'addons'
+                      ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'text-white/55 hover:text-white'
+                  }`}
+                >
+                  <span>DLCs &amp; Upgrades</span>
+                  <span className="font-mono text-[10px] text-white/60">{addons.length}</span>
+                  {addonsHaveEarlyAccess && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-amber-300"
+                      title="Há upgrade com Acesso Antecipado"
+                    />
+                  )}
+                </button>
+              </div>
             </div>
           )}
 
-          {earlyAccessOption &&
-            (earlyAccessOption.isCurrent ? (
-              <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90">
-                <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-                <span>
-                  <strong className="font-semibold text-amber-200">
-                    Acesso Antecipado ativo (-{earlyAccessOption.earlyAccessDays}d):
-                  </strong>{' '}
-                  você já está nesta edição — o contador e o Truque da Nova Zelândia ao lado refletem a liberação antecipada em{' '}
-                  <strong className="font-mono font-semibold text-white">
-                    {compactDateFmt.format(earlyAccessOption.releaseDate)}
-                  </strong>
-                  .
-                </span>
-              </div>
-            ) : (
-              <a
-                href={gamePath(earlyAccessOption.id)}
-                onClick={(e) => handleEditionClick(e, earlyAccessOption.id)}
-                className="group flex items-start justify-between gap-2.5 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90 transition hover:border-amber-300/45 hover:from-amber-500/[0.2]"
-              >
-                <span className="flex min-w-0 items-start gap-2">
-                  <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+          {/* Avisos contextuais de alto valor (Hub sem preço direto / Acesso Antecipado / Melhor Oferta) */}
+          {(isHubPage || earlyAccessOption || bestPromoOption) && (
+            <div className="mb-3.5 space-y-2">
+              {isHubPage && hasEditions && (
+                <div className="liquid-glass-subtle flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed text-white/65">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/45" />
                   <span>
-                    <strong className="font-semibold text-amber-200">
-                      Acesso Antecipado (-{earlyAccessOption.earlyAccessDays}d):
-                    </strong>{' '}
-                    <span className="text-white/90">{earlyAccessOption.title}</span> libera em{' '}
-                    <strong className="font-mono font-semibold text-white">
-                      {compactDateFmt.format(earlyAccessOption.releaseDate)}
-                    </strong>
-                    {' — '}combinável com o Truque da Nova Zelândia.
+                    Esta é a página base (hub) sem venda avulsa na loja. Escolha uma edição abaixo para consultar preço, contagem regressiva e Truque da Nova Zelândia exatos.
                   </span>
-                </span>
-                <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300/75 transition-transform group-hover:translate-x-0.5" />
-              </a>
-            ))}
+                </div>
+              )}
 
-          {bestPromoOption && !bestPromoOption.isCurrent && (
-            <a
-              href={gamePath(bestPromoOption.id)}
-              onClick={(e) => handleEditionClick(e, bestPromoOption.id)}
-              className="group flex items-start justify-between gap-2.5 rounded-xl border border-xbox-neon/35 bg-gradient-to-r from-xbox-green/[0.22] via-xbox-green/[0.09] to-transparent px-3 py-2 text-[11px] leading-relaxed text-xbox-mint transition hover:border-xbox-neon/50 hover:from-xbox-green/[0.3]"
-            >
-              <span className="flex min-w-0 items-start gap-2">
-                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-xbox-neon" />
-                <span>
-                  <strong className="font-semibold text-xbox-neon">
-                    Oferta melhor que a Padrão:
-                  </strong>{' '}
-                  <span className="text-white">{bestPromoOption.title}</span> está{' '}
-                  {bestPromoOption.priceDiffVsBase < 0 ? (
-                    <>
-                      <strong className="font-mono font-semibold text-white">
-                        {formatPrice(Math.abs(bestPromoOption.priceDiffVsBase))} mais barata
+              {earlyAccessOption &&
+                (earlyAccessOption.isCurrent ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90">
+                    <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    <span>
+                      <strong className="font-semibold text-amber-200">
+                        Acesso Antecipado ativo (-{earlyAccessOption.earlyAccessDays}d):
                       </strong>{' '}
-                      que a edição padrão
-                    </>
-                  ) : (
-                    <>pelo mesmo preço da edição padrão</>
-                  )}{' '}
-                  ({formatPrice(bestPromoOption.price.list)}).
-                </span>
+                      você já está nesta edição — o contador e o Truque da Nova Zelândia ao lado refletem a liberação antecipada em{' '}
+                      <strong className="font-mono font-semibold text-white">
+                        {compactDateFmt.format(earlyAccessOption.releaseDate)}
+                      </strong>
+                      .
+                    </span>
+                  </div>
+                ) : (
+                  <a
+                    href={gamePath(earlyAccessOption.id)}
+                    onClick={(e) => handleEditionClick(e, earlyAccessOption.id)}
+                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/[0.14] via-amber-500/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-amber-100/90 transition hover:border-amber-300/45 hover:from-amber-500/[0.2]"
+                  >
+                    <span className="flex min-w-0 items-start gap-2">
+                      <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <span>
+                        <strong className="font-semibold text-amber-200">
+                          Acesso Antecipado (-{earlyAccessOption.earlyAccessDays}d):
+                        </strong>{' '}
+                        <span className="text-white/90">{earlyAccessOption.title}</span> libera em{' '}
+                        <strong className="font-mono font-semibold text-white">
+                          {compactDateFmt.format(earlyAccessOption.releaseDate)}
+                        </strong>
+                        {' — '}combinável com o Truque da Nova Zelândia.
+                      </span>
+                    </span>
+                    <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300/75 transition-transform group-hover:translate-x-0.5" />
+                  </a>
+                ))}
+
+              {bestPromoOption && !bestPromoOption.isCurrent && (
+                <a
+                  href={gamePath(bestPromoOption.id)}
+                  onClick={(e) => handleEditionClick(e, bestPromoOption.id)}
+                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-xbox-neon/35 bg-gradient-to-r from-xbox-green/[0.22] via-xbox-green/[0.09] to-transparent px-3 py-2 text-[11px] leading-relaxed text-xbox-mint transition hover:border-xbox-neon/50 hover:from-xbox-green/[0.3]"
+                >
+                  <span className="flex min-w-0 items-start gap-2">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-xbox-neon" />
+                    <span>
+                      <strong className="font-semibold text-xbox-neon">
+                        Oferta melhor que a Padrão:
+                      </strong>{' '}
+                      <span className="text-white">{bestPromoOption.title}</span> está{' '}
+                      {bestPromoOption.priceDiffVsBase < 0 ? (
+                        <>
+                          <strong className="font-mono font-semibold text-white">
+                            {formatPrice(Math.abs(bestPromoOption.priceDiffVsBase))} mais barata
+                          </strong>{' '}
+                          que a edição padrão
+                        </>
+                      ) : (
+                        <>pelo mesmo preço da edição padrão</>
+                      )}{' '}
+                      ({formatPrice(bestPromoOption.price.list)}).
+                    </span>
+                  </span>
+                  <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-xbox-neon transition-transform group-hover:translate-x-0.5" />
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Lista comparativa de edições / DLCs */}
+          <div className="space-y-2">
+            {visibleItems.map((item) => (
+              <EditionRow
+                key={item.id}
+                item={item}
+                showDate={hasUpcomingOrVariedDates || item.earlyAccessDays > 0}
+                showPlatformBadge={hasPlatformMix}
+              />
+            ))}
+          </div>
+
+          {/* Expandir lista longa */}
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setExpandedList(true)}
+              className="liquid-glass-subtle mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
+            >
+              <span>
+                Mostrar mais {hiddenCount} {activeView === 'addons' ? 'complementos' : 'edições'}
               </span>
-              <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-xbox-neon transition-transform group-hover:translate-x-0.5" />
-            </a>
+              <ChevronDown className="h-3.5 w-3.5 text-xbox-neon" />
+            </button>
           )}
         </div>
-      )}
-
-      {/* Lista comparativa de edições / DLCs */}
-      <div className="mt-3.5 space-y-2">
-        {visibleItems.map((item) => (
-          <EditionRow
-            key={item.id}
-            item={item}
-            showDate={hasUpcomingOrVariedDates || item.earlyAccessDays > 0}
-            showPlatformBadge={hasPlatformMix}
-          />
-        ))}
-      </div>
-
-      {/* Expandir lista longa */}
-      {hiddenCount > 0 && (
-        <button
-          type="button"
-          onClick={() => setExpandedList(true)}
-          className="liquid-glass-subtle mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
-        >
-          <span>
-            Mostrar mais {hiddenCount} {activeView === 'addons' ? 'complementos' : 'edições'}
-          </span>
-          <ChevronDown className="h-3.5 w-3.5 text-xbox-neon" />
-        </button>
       )}
     </section>
   );
