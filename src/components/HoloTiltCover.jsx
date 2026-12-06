@@ -68,7 +68,10 @@ export default function HoloTiltCover({
   // Limpa requestAnimationFrame ao desmontar
   useEffect(() => {
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
   }, []);
 

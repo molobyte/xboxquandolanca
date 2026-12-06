@@ -1103,6 +1103,7 @@ export async function getRegionalReleases(id, brazilDate, signal) {
   });
 
   const regions = await Promise.all(promises);
+  if (signal?.aborted) return null;
   const nz = regions.find((r) => r.code === 'NZ');
 
   let isSimultaneous = false;
