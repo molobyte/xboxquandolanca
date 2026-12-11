@@ -9,11 +9,18 @@ import { Resvg } from '@resvg/resvg-js';
 import { fetchGamePassStatus } from './vite-gamepass-status-plugin.js';
 import { fetchPriceHistoryFromDeku } from './vite-price-history-plugin.js';
 import { fetchPortalFeed } from './vite-portal-feed-plugin.js';
+import {
+  RECAP_META,
+  TGA_ANNOUNCEMENTS,
+  TGA_WINNER_CATEGORIES,
+} from './src/data/recapTga2026.js';
 
 const CATALOG = 'https://displaycatalog.mp.microsoft.com/v7.0';
 const MARKET = 'BR';
 const LANG = 'pt-br';
 const BIGID_RE = /^[A-Z0-9]{12}$/i;
+const RECAP_TGA_2026_RE = /^recap[-_]?tga[-_]?2026$/i;
+const RECAP_TGA_2026_GOTY_ID = '9P3H4968GRSM';
 const GAME_PASS_PRODUCT_RE = /CFQ7TTC0(KHS0|K6L8|KGQ8|P85B|K5DJ)/i;
 
 const PNG_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -358,6 +365,43 @@ function xboxLogoSvg(size = 34) {
       fill: '#ffffff',
       d: 'M12 6.2s-1.9-1.1-3.4-1.2c-.6 0-1 .2-1 .2A8 8 0 0 1 12 4a8 8 0 0 1 4.4 1.2s-.4-.2-1-.2c-1.5.1-3.4 1.2-3.4 1.2zm3 2.2c1.7 2 4.4 6 3.6 7.7A8 8 0 0 0 20 12a8 8 0 0 0-2.4-5.7c-.4 0-1.2.4-2.6 2.1zM9 8.4C7.6 6.7 6.8 6.3 6.4 6.3A8 8 0 0 0 4 12c0 1.6.5 3 1.4 4.1C4.6 14.4 7.3 10.4 9 8.4zm3 2.1c-2.3 1.8-6.4 6.3-5.2 7.6A8 8 0 0 0 12 20a8 8 0 0 0 5.2-1.9c1.2-1.3-2.9-5.8-5.2-7.6z',
     })
+  );
+}
+
+function trophySvg(size = 16, color = '#fcd34d') {
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: '2.1',
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      xmlns: 'http://www.w3.org/2000/svg',
+    },
+    h('path', { d: 'M6 9H4.5a2.5 2.5 0 0 1 0-5H6' }),
+    h('path', { d: 'M18 9h1.5a2.5 2.5 0 0 0 0-5H18' }),
+    h('path', { d: 'M4 22h16' }),
+    h('path', { d: 'M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22' }),
+    h('path', { d: 'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22' }),
+    h('path', { d: 'M18 2H6v7a6 6 0 0 0 12 0V2Z' })
+  );
+}
+
+function playTriangleSvg(size = 14, color = '#ffffff') {
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: color,
+      xmlns: 'http://www.w3.org/2000/svg',
+    },
+    h('polygon', { points: '7,4 20,12 7,20' })
   );
 }
 
@@ -1246,10 +1290,886 @@ async function renderElementToPng(element) {
   return resvg.render().asPng();
 }
 
-export async function generateOgImagePng(rawId) {
-  const id = String(rawId || '').trim().toUpperCase();
-  const isGame = BIGID_RE.test(id);
-  const cacheKey = isGame ? `game:${id}` : 'home';
+function resolveOgTarget(rawInput) {
+  if (rawInput && typeof rawInput === 'object') {
+    const page = String(rawInput.page || '').trim();
+    const id = String(rawInput.id || '').trim();
+    if (RECAP_TGA_2026_RE.test(page) || RECAP_TGA_2026_RE.test(id)) {
+      return { kind: 'recap-tga-2026', id: '' };
+    }
+    const upperId = id.toUpperCase();
+    if (BIGID_RE.test(upperId)) {
+      return { kind: 'game', id: upperId };
+    }
+    return { kind: 'home', id: '' };
+  }
+
+  const raw = String(rawInput || '').trim();
+  if (RECAP_TGA_2026_RE.test(raw)) {
+    return { kind: 'recap-tga-2026', id: '' };
+  }
+  const upperId = raw.toUpperCase();
+  if (BIGID_RE.test(upperId)) {
+    return { kind: 'game', id: upperId };
+  }
+  return { kind: 'home', id: '' };
+}
+
+async function fetchYoutubeThumbDataUri(videoId, timeoutMs = 3200) {
+  if (!videoId) return null;
+  const maxRes = await fetchImageDataUri(
+    `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+    timeoutMs
+  );
+  if (maxRes) return maxRes;
+  return fetchImageDataUri(`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`, timeoutMs);
+}
+
+async function fetchRecapTga2026Assets() {
+  const featuredTrailers = [
+    { order: 1, shortTitle: 'BioShock: Memento Mori', videoId: 'MY6Kkd5XR3Q' },
+    { order: 3, shortTitle: 'The Witcher 4', videoId: 'ep9S983_0yk' },
+  ];
+
+  const [catalogData, ...trailerUris] = await Promise.all([
+    fetchJsonTimeout(
+      `${CATALOG}/products?bigIds=${RECAP_TGA_2026_GOTY_ID}&market=${MARKET}&languages=${LANG}`,
+      3500
+    ),
+    ...featuredTrailers.map((item) => fetchYoutubeThumbDataUri(item.videoId, 3200)),
+  ]);
+
+  let gtaCoverUri = null;
+  let gtaHeroUri = null;
+  const product = catalogData?.Products?.[0];
+  if (product) {
+    const imgs = product.LocalizedProperties?.[0]?.Images || [];
+    const cover = pickImage(imgs, ['Poster', 'BoxArt', 'FeaturePromotionalSquareArt']);
+    const hero = pickImage(imgs, ['SuperHeroArt', 'TitledHeroArt', 'BrandedKeyArt', 'Screenshot']);
+    [gtaCoverUri, gtaHeroUri] = await Promise.all([
+      cover ? fetchImageDataUri(imageUrl(cover.Uri, { w: 420, q: 88 }), 3200) : null,
+      hero ? fetchImageDataUri(imageUrl(hero.Uri, { w: 640, q: 60 }), 2800) : null,
+    ]);
+  }
+
+  const trailers = featuredTrailers.map((item, idx) => ({
+    ...item,
+    thumbUri: trailerUris[idx] || null,
+  }));
+
+  return { gtaCoverUri, gtaHeroUri, trailers };
+}
+
+function buildRecapTga2026OgElement({ gtaCoverUri, gtaHeroUri, trailers = [] } = {}) {
+  const goty = TGA_WINNER_CATEGORIES[0] || {
+    winner: { name: 'Grand Theft Auto VI', studio: 'Rockstar Games' },
+  };
+  const topWinners = (RECAP_META.topWinners || []).slice(0, 3);
+  const totalAnnouncements = TGA_ANNOUNCEMENTS.length;
+  const totalCategories = TGA_WINNER_CATEGORIES.length;
+  const remainingAnnouncements = Math.max(0, totalAnnouncements - trailers.length);
+
+  return h(
+    'div',
+    {
+      style: {
+        position: 'relative',
+        width: '1200px',
+        height: '630px',
+        display: 'flex',
+        overflow: 'hidden',
+        backgroundColor: '#080a09',
+        backgroundImage:
+          'linear-gradient(135deg, #161007 0%, #080a09 48%, #09120c 100%)',
+        fontFamily: 'Plus Jakarta Sans',
+        color: '#f5f5f5',
+      },
+    },
+    // Subtle background hero art dimmed
+    gtaHeroUri &&
+      h('img', {
+        src: gtaHeroUri,
+        width: 1200,
+        height: 630,
+        style: {
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '1200px',
+          height: '630px',
+          objectFit: 'cover',
+          opacity: 0.14,
+        },
+      }),
+    // Dark horizontal overlay
+    h('div', {
+      style: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: '1200px',
+        height: '630px',
+        display: 'flex',
+        backgroundImage:
+          'linear-gradient(100deg, rgba(8,10,9,0.96) 0%, rgba(8,10,9,0.85) 52%, rgba(8,10,9,0.93) 100%)',
+      },
+    }),
+    // Dark vertical overlay
+    h('div', {
+      style: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: '1200px',
+        height: '630px',
+        display: 'flex',
+        backgroundImage:
+          'linear-gradient(180deg, rgba(8,10,9,0.42) 0%, rgba(8,10,9,0.16) 45%, rgba(8,10,9,0.94) 100%)',
+      },
+    }),
+    // Golden atmospheric glow top-left
+    h('div', {
+      style: {
+        position: 'absolute',
+        left: '-110px',
+        top: '-130px',
+        width: '620px',
+        height: '620px',
+        borderRadius: '999px',
+        display: 'flex',
+        backgroundImage:
+          'radial-gradient(circle, rgba(245, 158, 11, 0.24) 0%, rgba(8, 10, 9, 0) 70%)',
+      },
+    }),
+    // Golden atmospheric glow top-right
+    h('div', {
+      style: {
+        position: 'absolute',
+        right: '-60px',
+        top: '-110px',
+        width: '500px',
+        height: '500px',
+        borderRadius: '999px',
+        display: 'flex',
+        backgroundImage:
+          'radial-gradient(circle, rgba(251, 191, 36, 0.17) 0%, rgba(8, 10, 9, 0) 70%)',
+      },
+    }),
+    // Xbox green atmospheric glow bottom-right
+    h('div', {
+      style: {
+        position: 'absolute',
+        right: '140px',
+        bottom: '-180px',
+        width: '560px',
+        height: '560px',
+        borderRadius: '999px',
+        display: 'flex',
+        backgroundImage:
+          'radial-gradient(circle, rgba(16, 124, 16, 0.24) 0%, rgba(8, 10, 9, 0) 72%)',
+      },
+    }),
+    // Subtle outer border frame with warm golden rim
+    h('div', {
+      style: {
+        position: 'absolute',
+        top: '18px',
+        left: '18px',
+        width: '1164px',
+        height: '594px',
+        borderRadius: '28px',
+        border: '1px solid rgba(251, 191, 36, 0.18)',
+        display: 'flex',
+      },
+    }),
+    // Main content container (usa width/height 100% para padding border-box no Satori)
+    h(
+      'div',
+      {
+        style: {
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+          width: '100%',
+          height: '100%',
+          padding: '42px 52px',
+        },
+      },
+      // Row 1: Top Brand Bar
+      h(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            width: '100%',
+            height: '36px',
+            flexShrink: 0,
+          },
+        },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center' } },
+          xboxLogoSvg(34),
+          h(
+            'span',
+            {
+              style: {
+                marginLeft: '12px',
+                fontFamily: 'Outfit',
+                fontSize: '24px',
+                fontWeight: 700,
+                letterSpacing: '-0.02em',
+                color: '#ffffff',
+              },
+            },
+            'Quando lança?'
+          )
+        ),
+        h(
+          'span',
+          {
+            style: {
+              fontFamily: 'JetBrains Mono',
+              fontSize: '14px',
+              fontWeight: 500,
+              color: 'rgba(255,255,255,0.52)',
+            },
+          },
+          'xbox.paganini.dev/recapTGA2026'
+        )
+      ),
+      // Row 2: Two Columns (altura exata de 486px -> 42 + 36 + 24 + 486 + 42 = 630px)
+      h(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            marginTop: '24px',
+            height: '486px',
+            width: '100%',
+            alignItems: 'stretch',
+            justifyContent: 'space-between',
+          },
+        },
+        // Left Column: Editorial Headline + Lead + 2 Liquid Glass Cards
+        h(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              width: '626px',
+              height: '486px',
+            },
+          },
+          h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', paddingTop: '8px' } },
+            // Eyebrow badges
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', marginBottom: '20px' } },
+              h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: '6px 14px',
+                    marginRight: '10px',
+                    borderRadius: '999px',
+                    backgroundImage:
+                      'linear-gradient(90deg, rgba(245,158,11,0.24) 0%, rgba(251,191,36,0.14) 100%)',
+                    border: '1px solid rgba(251,191,36,0.42)',
+                  },
+                },
+                trophySvg(14, '#fcd34d'),
+                h(
+                  'span',
+                  {
+                    style: {
+                      marginLeft: '7px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      letterSpacing: '0.1em',
+                      textTransform: 'uppercase',
+                      color: '#fde68a',
+                    },
+                  },
+                  'Recap · Especial TGA 2026'
+                )
+              ),
+              h(
+                'span',
+                {
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: '6px 13px',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(255,255,255,0.05)',
+                    border: '1px solid rgba(255,255,255,0.12)',
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: '12px',
+                    fontWeight: 500,
+                    color: 'rgba(255,255,255,0.68)',
+                  },
+                },
+                '11 DEZ 2026'
+              )
+            ),
+            // Main Title
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  fontFamily: 'Outfit',
+                  fontSize: '56px',
+                  fontWeight: 800,
+                  lineHeight: 1.04,
+                  letterSpacing: '-0.03em',
+                  color: '#ffffff',
+                },
+              },
+              'The Game Awards 2026'
+            ),
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  marginTop: '10px',
+                  fontFamily: 'Outfit',
+                  fontSize: '36px',
+                  fontWeight: 700,
+                  lineHeight: 1.12,
+                  letterSpacing: '-0.02em',
+                  color: '#fcd34d',
+                },
+              },
+              'Anúncios, trailers e vencedores'
+            ),
+            // Subtitle
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  marginTop: '20px',
+                  fontSize: '20px',
+                  fontWeight: 500,
+                  lineHeight: 1.46,
+                  color: 'rgba(255,255,255,0.68)',
+                  maxWidth: '588px',
+                },
+              },
+              `Cobertura completa em português com todos os ${totalAnnouncements} anúncios na ordem do palco e as ${totalCategories} categorias premiadas.`
+            )
+          ),
+          // Bottom 2 Highlight Cards (sem height fixo para respeitar padding natural no Satori)
+          h(
+            'div',
+            { style: { display: 'flex', width: '100%' } },
+            // Card 1: GOTY Highlight (Gold Liquid Glass)
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  flex: 1.32,
+                  padding: '20px 22px',
+                  marginRight: '16px',
+                  borderRadius: '20px',
+                  backgroundImage:
+                    'linear-gradient(135deg, rgba(245,158,11,0.24) 0%, rgba(251,191,36,0.09) 55%, rgba(255,255,255,0.02) 100%)',
+                  border: '1px solid rgba(251,191,36,0.38)',
+                },
+              },
+              h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  },
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center' } },
+                  trophySvg(14, '#fbbf24'),
+                  h(
+                    'span',
+                    {
+                      style: {
+                        marginLeft: '7px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        letterSpacing: '0.11em',
+                        textTransform: 'uppercase',
+                        color: '#fbbf24',
+                      },
+                    },
+                    'Jogo do Ano (GOTY)'
+                  )
+                ),
+                h(
+                  'span',
+                  {
+                    style: {
+                      padding: '3px 10px',
+                      borderRadius: '999px',
+                      backgroundColor: 'rgba(251,191,36,0.2)',
+                      border: '1px solid rgba(253,224,71,0.38)',
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#fef08a',
+                    },
+                  },
+                  `${topWinners[0]?.count || 8} PRÊMIOS`
+                )
+              ),
+              h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    marginTop: '12px',
+                    fontFamily: 'Outfit',
+                    fontSize: '28px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.02em',
+                    color: '#ffffff',
+                  },
+                },
+                goty.winner.name
+              ),
+              h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    marginTop: '4px',
+                    fontSize: '13px',
+                    fontWeight: 500,
+                    color: 'rgba(255,255,255,0.64)',
+                  },
+                },
+                `${goty.winner.studio || 'Rockstar Games'} · Maior vencedor da noite`
+              )
+            ),
+            // Card 2: Coverage Stats (Emerald/Dark Liquid Glass)
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  flex: 0.84,
+                  padding: '20px 22px',
+                  borderRadius: '20px',
+                  backgroundImage:
+                    'linear-gradient(135deg, rgba(16,124,16,0.28) 0%, rgba(16,124,16,0.10) 55%, rgba(255,255,255,0.02) 100%)',
+                  border: '1px solid rgba(74,222,128,0.34)',
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center' } },
+                h('div', {
+                  style: {
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '999px',
+                    backgroundColor: '#4ade80',
+                    marginRight: '8px',
+                    display: 'flex',
+                  },
+                }),
+                h(
+                  'span',
+                  {
+                    style: {
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      letterSpacing: '0.11em',
+                      textTransform: 'uppercase',
+                      color: '#4ade80',
+                    },
+                  },
+                  'No Palco'
+                )
+              ),
+              h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    marginTop: '12px',
+                    fontFamily: 'Outfit',
+                    fontSize: '28px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.02em',
+                    color: '#ffffff',
+                  },
+                },
+                `${totalAnnouncements} anúncios`
+              ),
+              h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    marginTop: '4px',
+                    fontSize: '13px',
+                    fontWeight: 500,
+                    color: 'rgba(255,255,255,0.6)',
+                  },
+                },
+                `Trailers + ${totalCategories} categorias`
+              )
+            )
+          )
+        ),
+        // Right Column: GOTY Podium Spotlight + Featured Trailers Strip
+        h(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              width: '430px',
+              height: '486px',
+              marginLeft: '40px',
+            },
+          },
+          // Panel 1: GOTY Cover + Top 3 Podium
+          h(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                padding: '16px',
+                borderRadius: '22px',
+                backgroundImage:
+                  'linear-gradient(145deg, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.02) 100%)',
+                border: '1px solid rgba(251,191,36,0.24)',
+                boxShadow: '0 22px 48px -16px rgba(0,0,0,0.8)',
+              },
+            },
+            // GTA VI Cover
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  flexShrink: 0,
+                  width: '134px',
+                  height: '202px',
+                  borderRadius: '14px',
+                  overflow: 'hidden',
+                  border: '1px solid rgba(251,191,36,0.45)',
+                  backgroundColor: '#111513',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 16px 32px rgba(0,0,0,0.75)',
+                },
+              },
+              gtaCoverUri
+                ? h('img', {
+                    src: gtaCoverUri,
+                    width: 134,
+                    height: 202,
+                    style: { width: '134px', height: '202px', objectFit: 'cover' },
+                  })
+                : trophySvg(48, '#fbbf24')
+            ),
+            // Top Winners List
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  flex: 1,
+                  height: '202px',
+                  marginLeft: '16px',
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center' } },
+                trophySvg(13, '#fcd34d'),
+                h(
+                  'span',
+                  {
+                    style: {
+                      marginLeft: '6px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      letterSpacing: '0.12em',
+                      textTransform: 'uppercase',
+                      color: '#fcd34d',
+                    },
+                  },
+                  'Maiores Vencedores'
+                )
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column' } },
+                ...topWinners.map((entry, idx) =>
+                  h(
+                    'div',
+                    {
+                      style: {
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '8px 11px',
+                        marginTop: idx === 0 ? '0px' : '7px',
+                        borderRadius: '12px',
+                        backgroundColor:
+                          idx === 0 ? 'rgba(245,158,11,0.16)' : 'rgba(255,255,255,0.04)',
+                        border:
+                          idx === 0
+                            ? '1px solid rgba(251,191,36,0.34)'
+                            : '1px solid rgba(255,255,255,0.08)',
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { display: 'flex', flexDirection: 'column', flex: 1, marginRight: '8px' } },
+                      h(
+                        'span',
+                        {
+                          style: {
+                            fontFamily: 'Outfit',
+                            fontSize: '14px',
+                            fontWeight: 700,
+                            color: '#ffffff',
+                            lineHeight: 1.15,
+                          },
+                        },
+                        entry.title
+                      ),
+                      h(
+                        'span',
+                        {
+                          style: {
+                            fontSize: '11px',
+                            fontWeight: 500,
+                            color: 'rgba(255,255,255,0.54)',
+                            marginTop: '2px',
+                          },
+                        },
+                        idx === 0 ? 'Jogo do Ano (GOTY)' : entry.note
+                      )
+                    ),
+                    h(
+                      'span',
+                      {
+                        style: {
+                          padding: '3px 8px',
+                          borderRadius: '999px',
+                          backgroundColor:
+                            idx === 0 ? 'rgba(251,191,36,0.22)' : 'rgba(255,255,255,0.08)',
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          color: idx === 0 ? '#fde68a' : 'rgba(255,255,255,0.85)',
+                        },
+                      },
+                      `${entry.count}x`
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          // Panel 2: Featured Stage Trailers (2 x 16:9 previews)
+          h(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                flexDirection: 'column',
+                padding: '16px',
+                borderRadius: '22px',
+                backgroundImage:
+                  'linear-gradient(145deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.018) 100%)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                boxShadow: '0 22px 48px -18px rgba(0,0,0,0.8)',
+              },
+            },
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '12px',
+                  width: '100%',
+                },
+              },
+              h(
+                'span',
+                {
+                  style: {
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    letterSpacing: '0.12em',
+                    textTransform: 'uppercase',
+                    color: '#4ade80',
+                  },
+                },
+                'Destaques do Palco'
+              ),
+              h(
+                'span',
+                {
+                  style: {
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: '11px',
+                    fontWeight: 500,
+                    color: 'rgba(255,255,255,0.48)',
+                  },
+                },
+                `+${remainingAnnouncements} trailers`
+              )
+            ),
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  width: '100%',
+                },
+              },
+              ...trailers.map((tr, idx) =>
+                h(
+                  'div',
+                  {
+                    style: {
+                      position: 'relative',
+                      display: 'flex',
+                      width: '192px',
+                      height: '132px',
+                      marginRight: idx === 0 ? '12px' : '0px',
+                      borderRadius: '14px',
+                      overflow: 'hidden',
+                      border: '1px solid rgba(255,255,255,0.14)',
+                      backgroundColor: '#0c100e',
+                    },
+                  },
+                  tr.thumbUri &&
+                    h('img', {
+                      src: tr.thumbUri,
+                      width: 192,
+                      height: 132,
+                      style: {
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '192px',
+                        height: '132px',
+                        objectFit: 'cover',
+                      },
+                    }),
+                  h('div', {
+                    style: {
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '192px',
+                      height: '132px',
+                      display: 'flex',
+                      backgroundImage:
+                        'linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.18) 46%, rgba(0,0,0,0.82) 78%, rgba(0,0,0,0.96) 100%)',
+                    },
+                  }),
+                  // Discreet Play badge in top-right corner so artwork/logos stay unobstructed
+                  h(
+                    'div',
+                    {
+                      style: {
+                        position: 'absolute',
+                        top: '9px',
+                        right: '9px',
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(0,0,0,0.68)',
+                        border: '1px solid rgba(255,255,255,0.34)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      },
+                    },
+                    playTriangleSvg(11, '#ffffff')
+                  ),
+                  // Bottom trailer title
+                  h(
+                    'div',
+                    {
+                      style: {
+                        position: 'absolute',
+                        left: '10px',
+                        right: '10px',
+                        bottom: '9px',
+                        display: 'flex',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        color: '#ffffff',
+                        lineHeight: 1.15,
+                      },
+                    },
+                    tr.shortTitle
+                  )
+                )
+              )
+            ),
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  marginTop: '12px',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  color: 'rgba(255,255,255,0.56)',
+                },
+              },
+              'BioShock Remake, Dead Rising, Simpsons: Hit & Run e mais'
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+export async function generateOgImagePng(rawInput) {
+  const target = resolveOgTarget(rawInput);
+  const cacheKey =
+    target.kind === 'game'
+      ? `game:${target.id}`
+      : target.kind === 'recap-tga-2026'
+        ? 'recap-tga-2026'
+        : 'home';
 
   const cached = pngCache.get(cacheKey);
   if (cached && Date.now() - cached.at < PNG_CACHE_TTL_MS) {
@@ -1257,8 +2177,11 @@ export async function generateOgImagePng(rawId) {
   }
 
   let png;
-  if (isGame) {
-    const bundle = await fetchOgGameBundle(id, { includePriceHistory: true });
+  if (target.kind === 'recap-tga-2026') {
+    const assets = await fetchRecapTga2026Assets();
+    png = await renderElementToPng(buildRecapTga2026OgElement(assets));
+  } else if (target.kind === 'game') {
+    const bundle = await fetchOgGameBundle(target.id, { includePriceHistory: true });
     if (bundle?.game) {
       const card = buildGameCardData(bundle);
       const [coverUri, heroUri] = await Promise.all([
@@ -1290,18 +2213,33 @@ function escapeHtml(str = '') {
     .replace(/>/g, '&gt;');
 }
 
-export async function generateGameShareHtml(rawId, origin = 'https://xbox.paganini.dev') {
-  const id = String(rawId || '').trim().toUpperCase();
+export async function generateGameShareHtml(rawInput, origin = 'https://xbox.paganini.dev') {
+  const target = resolveOgTarget(rawInput);
   const base = origin.replace(/\/+$/, '');
-  const canonicalUrl = BIGID_RE.test(id) ? `${base}/jogo/${id}` : `${base}/`;
+  const isHttps = base.startsWith('https://');
 
+  let canonicalUrl = `${base}/`;
+  let ogType = 'website';
+  let publishedTime = null;
   let title = 'Quando Lança?';
   let description =
     'Contagem regressiva de lançamentos Xbox, Truque da Nova Zelândia, Game Pass, histórico de preços e pontos Microsoft Rewards.';
   let ogImage = `${base}/api/og`;
+  let ogImageAlt = 'Quando Lança? — Lançamentos Xbox, Game Pass e histórico de preços';
 
-  if (BIGID_RE.test(id)) {
-    const bundle = await fetchOgGameBundle(id, { includePriceHistory: false });
+  if (target.kind === 'recap-tga-2026') {
+    const gotyName = TGA_WINNER_CATEGORIES[0]?.winner?.name || 'Grand Theft Auto VI';
+    const gotyCount = RECAP_META.topWinners?.[0]?.count || 8;
+    canonicalUrl = `${base}/recapTGA2026`;
+    ogType = 'article';
+    publishedTime = `${RECAP_META.publishedAt || '2026-12-11'}T00:00:00-03:00`;
+    title = 'The Game Awards 2026: Todos os anúncios, trailers e vencedores · Quando Lança?';
+    description = `Recap completo em português do The Game Awards 2026: ${gotyName} venceu o Jogo do Ano (${gotyCount} prêmios). Veja os ${TGA_ANNOUNCEMENTS.length} anúncios e trailers do palco e a lista oficial das ${TGA_WINNER_CATEGORIES.length} categorias premiadas.`;
+    ogImage = `${base}/api/og?page=recap-tga-2026`;
+    ogImageAlt = `Recap The Game Awards 2026 — ${TGA_ANNOUNCEMENTS.length} anúncios, trailers e ${TGA_WINNER_CATEGORIES.length} categorias premiadas com ${gotyName} eleito Jogo do Ano`;
+  } else if (target.kind === 'game') {
+    canonicalUrl = `${base}/jogo/${target.id}`;
+    const bundle = await fetchOgGameBundle(target.id, { includePriceHistory: false });
     if (bundle?.game) {
       const { game, gpStatus } = bundle;
       const now = Date.now();
@@ -1311,6 +2249,7 @@ export async function generateGameShareHtml(rawId, origin = 'https://xbox.pagani
 
       title = `${game.title} · Quando Lança?`;
       ogImage = `${base}/api/og?id=${encodeURIComponent(game.id)}`;
+      ogImageAlt = `${game.title} no Quando Lança?`;
 
       const parts = [];
       if (gpStatus?.status === 'leaving' && gpDate && gpDate.getTime() > now) {
@@ -1342,6 +2281,13 @@ export async function generateGameShareHtml(rawId, origin = 'https://xbox.pagani
     }
   }
 
+  const extraArticleMeta = publishedTime
+    ? `\n  <meta property="article:published_time" content="${escapeHtml(publishedTime)}" />`
+    : '';
+  const secureImageMeta = isHttps
+    ? `\n  <meta property="og:image:secure_url" content="${escapeHtml(ogImage)}" />`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -1350,20 +2296,22 @@ export async function generateGameShareHtml(rawId, origin = 'https://xbox.pagani
   <meta name="description" content="${escapeHtml(description)}" />
   <meta name="theme-color" content="#0a0d0b" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
-  <meta property="og:type" content="website" />
+  <meta property="og:type" content="${escapeHtml(ogType)}" />${extraArticleMeta}
   <meta property="og:site_name" content="Quando Lança?" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
-  <meta property="og:image" content="${escapeHtml(ogImage)}" />
+  <meta property="og:image" content="${escapeHtml(ogImage)}" />${secureImageMeta}
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="${escapeHtml(ogImageAlt)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(title)}" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
+  <meta name="twitter:image:alt" content="${escapeHtml(ogImageAlt)}" />
 </head>
 <body style="background:#080a09;color:#fff;font-family:sans-serif;">
   <p>Redirecionando para <a href="${escapeHtml(canonicalUrl)}">${escapeHtml(title)}</a>…</p>
@@ -1375,7 +2323,8 @@ async function handleOgImageMiddleware(req, res) {
   try {
     const urlObj = new URL(req.url || '', 'http://localhost');
     const id = (urlObj.searchParams.get('id') || '').trim();
-    const png = await generateOgImagePng(id);
+    const page = (urlObj.searchParams.get('page') || '').trim();
+    const png = await generateOgImagePng({ id, page });
     res.statusCode = 200;
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=600');
@@ -1391,9 +2340,10 @@ async function handleOgPageMiddleware(req, res) {
   try {
     const urlObj = new URL(req.url || '', 'http://localhost');
     const id = (urlObj.searchParams.get('id') || '').trim();
+    const page = (urlObj.searchParams.get('page') || '').trim();
     const host = req.headers?.host || 'xbox.paganini.dev';
     const proto = req.headers?.['x-forwarded-proto'] || (host.includes('localhost') ? 'http' : 'https');
-    const html = await generateGameShareHtml(id, `${proto}://${host}`);
+    const html = await generateGameShareHtml({ id, page }, `${proto}://${host}`);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.end(html);

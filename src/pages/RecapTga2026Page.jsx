@@ -334,9 +334,69 @@ export default function RecapTga2026Page() {
 
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = 'Recap The Game Awards 2026: Trailers e Vencedores · Quando Lança?';
+    const gotyName = TGA_WINNER_CATEGORIES[0]?.winner?.name || 'Grand Theft Auto VI';
+    const gotyCount = RECAP_META.topWinners?.[0]?.count || 8;
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://xbox.paganini.dev';
+    const canonicalUrl = `${origin}/recapTGA2026`;
+    const ogImage = `${origin}/api/og?page=recap-tga-2026`;
+    const pageTitle = 'The Game Awards 2026: Todos os anúncios, trailers e vencedores · Quando Lança?';
+    const pageDescription = `Recap completo em português do The Game Awards 2026: ${gotyName} venceu o Jogo do Ano (${gotyCount} prêmios). Veja os ${TGA_ANNOUNCEMENTS.length} anúncios e trailers do palco e a lista oficial das ${TGA_WINNER_CATEGORIES.length} categorias premiadas.`;
+
+    document.title = pageTitle;
+
+    const restores = [];
+    const setMetaTag = (attr, key, value) => {
+      const selector = `meta[${attr}="${key}"]`;
+      let el = document.head.querySelector(selector);
+      if (el) {
+        const prev = el.getAttribute('content');
+        restores.push(() => {
+          if (prev === null) el.removeAttribute('content');
+          else el.setAttribute('content', prev);
+        });
+      } else {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+        restores.push(() => el.remove());
+      }
+      el.setAttribute('content', value);
+    };
+
+    setMetaTag('name', 'description', pageDescription);
+    setMetaTag('property', 'og:type', 'article');
+    setMetaTag('property', 'article:published_time', `${RECAP_META.publishedAt || '2026-12-11'}T00:00:00-03:00`);
+    setMetaTag('property', 'og:url', canonicalUrl);
+    setMetaTag('property', 'og:title', pageTitle);
+    setMetaTag('property', 'og:description', pageDescription);
+    setMetaTag('property', 'og:image', ogImage);
+    setMetaTag('name', 'twitter:title', pageTitle);
+    setMetaTag('name', 'twitter:description', pageDescription);
+    setMetaTag('name', 'twitter:image', ogImage);
+
+    let canonicalEl = document.head.querySelector('link[rel="canonical"]');
+    if (canonicalEl) {
+      const prevHref = canonicalEl.getAttribute('href');
+      restores.push(() => {
+        if (prevHref === null) canonicalEl.removeAttribute('href');
+        else canonicalEl.setAttribute('href', prevHref);
+      });
+    } else {
+      canonicalEl = document.createElement('link');
+      canonicalEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalEl);
+      restores.push(() => canonicalEl.remove());
+    }
+    canonicalEl.setAttribute('href', canonicalUrl);
+
     return () => {
       document.title = prevTitle || 'Quando Lança?';
+      for (let i = restores.length - 1; i >= 0; i -= 1) {
+        restores[i]();
+      }
     };
   }, []);
 

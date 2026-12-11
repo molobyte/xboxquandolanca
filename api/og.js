@@ -12,7 +12,8 @@ export default async function handler(req, res) {
   try {
     const urlObj = new URL(req.url || '', 'http://localhost');
     const id = (req.query?.id ?? urlObj.searchParams.get('id') ?? '').trim();
-    const png = await generateOgImagePng(id);
+    const page = (req.query?.page ?? urlObj.searchParams.get('page') ?? '').trim();
+    const png = await generateOgImagePng({ id, page });
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'image/png');

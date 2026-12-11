@@ -11,10 +11,32 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": "(?i).*(whatsapp|discordbot|twitterbot|facebookexternalhit|facebot|telegrambot|slackbot|linkedinbot|pinterest|applebot|imessage|skypeuripreview|embedly|quora|outbrain|vkshare|w3c_validator|googlebot|bingbot|duckduckbot|yandex|baiduspider|meta-externalagent|iframely|opengraph).*"
+          "value": "(?i).*(whatsapp|discordbot|twitterbot|facebookexternalhit|facebot|telegrambot|slackbot|linkedinbot|pinterest|applebot|imessage|skypeuripreview|embedly|quora|outbrain|vkshare|w3c_validator|googlebot|bingbot|duckduckbot|yandex|baiduspider|meta-externalagent|iframely|opengraph|bluesky|cardyb|redditbot).*"
         }
       ],
       "destination": "/api/og-page?id=:id"
+    },
+    {
+      "source": "/([rR][eE][cC][aA][pP][tT][gG][aA]2026)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(whatsapp|discordbot|twitterbot|facebookexternalhit|facebot|telegrambot|slackbot|linkedinbot|pinterest|applebot|imessage|skypeuripreview|embedly|quora|outbrain|vkshare|w3c_validator|googlebot|bingbot|duckduckbot|yandex|baiduspider|meta-externalagent|iframely|opengraph|bluesky|cardyb|redditbot).*"
+        }
+      ],
+      "destination": "/api/og-page?page=recap-tga-2026"
+    },
+    {
+      "source": "/([rR][eE][cC][aA][pP][tT][gG][aA]2026)/",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(whatsapp|discordbot|twitterbot|facebookexternalhit|facebot|telegrambot|slackbot|linkedinbot|pinterest|applebot|imessage|skypeuripreview|embedly|quora|outbrain|vkshare|w3c_validator|googlebot|bingbot|duckduckbot|yandex|baiduspider|meta-externalagent|iframely|opengraph|bluesky|cardyb|redditbot).*"
+        }
+      ],
+      "destination": "/api/og-page?page=recap-tga-2026"
     },
     {
       "source": "/((?!api/|assets/|.*\\..*).*)",

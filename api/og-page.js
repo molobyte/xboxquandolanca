@@ -4,9 +4,10 @@ export default async function handler(req, res) {
   try {
     const urlObj = new URL(req.url || '', 'http://localhost');
     const id = (req.query?.id ?? urlObj.searchParams.get('id') ?? '').trim();
+    const page = (req.query?.page ?? urlObj.searchParams.get('page') ?? '').trim();
     const host = req.headers?.['x-forwarded-host'] || req.headers?.host || 'xbox.paganini.dev';
     const proto = req.headers?.['x-forwarded-proto'] || 'https';
-    const html = await generateGameShareHtml(id, `${proto}://${host}`);
+    const html = await generateGameShareHtml({ id, page }, `${proto}://${host}`);
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
