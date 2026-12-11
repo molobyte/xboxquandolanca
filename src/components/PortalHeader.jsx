@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   CalendarClock,
   Flame,
   Gamepad2,
   LayoutGrid,
   Search,
+  Trophy,
   Wrench,
   X,
 } from 'lucide-react';
 import XboxLogo from './XboxLogo.jsx';
 import SmartSearch from './SmartSearch.jsx';
-import { gamePath, navigate, sectionPath } from '../lib/router.js';
+import { gamePath, navigate, RECAP_TGA_2026_PATH, sectionPath } from '../lib/router.js';
 
 export const PORTAL_NAV_ITEMS = [
   { id: 'geral', label: 'Portal', icon: LayoutGrid },
@@ -33,6 +35,7 @@ export default function PortalHeader({
   showSearch = false,
   isGamePage = false,
   overlayHero = false,
+  hideTgaBanner = false,
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
@@ -178,6 +181,36 @@ export default function PortalHeader({
             })}
           </div>
         </div>
+
+        {/* Barrinha Liquid Glass dourada de destaque do Recap TGA 2026 */}
+        {!hideTgaBanner && (
+          <a
+            href={RECAP_TGA_2026_PATH}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigate(RECAP_TGA_2026_PATH);
+            }}
+            className="liquid-glass-gold-bar group block w-full transition-all duration-200 hover:brightness-110"
+          >
+            <div className="mx-auto flex max-w-[1480px] items-center justify-center gap-2 px-3.5 py-2 sm:gap-3 sm:px-6 lg:px-10">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/18 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                <Trophy className="h-3 w-3 text-amber-300" />
+                <span>TGA 2026</span>
+              </span>
+              <p className="truncate font-sans text-xs font-medium text-amber-50/90 sm:text-[13px]">
+                <span className="hidden sm:inline">
+                  Veja o recap completo com todos os vencedores e anúncios da TGA 2026
+                </span>
+                <span className="sm:hidden">Vencedores e anúncios da premiação</span>
+              </p>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/35 bg-amber-300/15 px-2.5 py-0.5 font-sans text-[11px] font-semibold text-amber-100 transition group-hover:border-amber-200/55 group-hover:bg-amber-300/25">
+                <span>Ver recap</span>
+                <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </span>
+            </div>
+          </a>
+        )}
       </header>
 
       {/* Modal de Busca Rápida (ativado pelo ícone de lupa no topo) */}

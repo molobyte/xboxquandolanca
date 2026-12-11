@@ -246,7 +246,7 @@ function HeroSearchSection({ bgSlides, activeBgIndex, recentGames }) {
   const isCompactScreen = typeof window !== 'undefined' && window.innerWidth < 640;
 
   return (
-    <section className="relative flex min-h-[58vh] flex-col items-center justify-center px-3.5 pb-10 pt-24 sm:min-h-[76vh] sm:px-6 sm:pb-16 sm:pt-36 lg:min-h-[78vh] lg:px-10 lg:pt-28">
+    <section className="relative flex min-h-[58vh] flex-col items-center justify-center px-3.5 pb-10 pt-36 sm:min-h-[76vh] sm:px-6 sm:pb-16 sm:pt-44 lg:min-h-[78vh] lg:px-10 lg:pt-36">
       {/* Camada de backgrounds em movimento lento e crossfade suave */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[#0a0d0b]">
         <div

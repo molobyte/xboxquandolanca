@@ -10,8 +10,13 @@ const NAV_EVENT = 'xbox-route-change';
  *   /                     -> home (seção geral)
  *   /?secao=lancamentos   -> home (seção específica)
  *   /jogo/<ID>            -> página do jogo
+ *   /recapTGA2026         -> postagem especial do The Game Awards 2026 (rota direta)
  */
 function parsePathAndQuery(path = '/', query = '') {
+  if (/^\/recaptga2026\/?$/i.test(path)) {
+    return { name: 'recap-tga-2026', section: 'geral' };
+  }
+
   const game = path.match(/^\/jogo\/([A-Za-z0-9]{12})\/?$/);
   if (game) return { name: 'game', id: game[1].toUpperCase(), section: 'geral' };
 
@@ -87,3 +92,4 @@ export function navigate(path) {
 
 export const gamePath = (id) => `/jogo/${id}`;
 export const sectionPath = (section) => (section && section !== 'geral' ? `/?secao=${section}` : '/');
+export const RECAP_TGA_2026_PATH = '/recapTGA2026';
