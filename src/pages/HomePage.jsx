@@ -193,24 +193,13 @@ export default function HomePage({ section = 'geral', releaseFilter = 'all' }) {
           </main>
         </>
       ) : (
-        <main className="relative z-10 mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pt-6 sm:px-6 lg:px-10">
-          {/* Banner compacto Liquid Glass nas sub-seções */}
-          <section className="liquid-glass relative overflow-hidden rounded-3xl p-6 sm:p-8">
-            <div className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full bg-xbox-green/15 blur-[90px]" />
-            <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
-                  {section === 'lancamentos' && 'Radar de Próximos Lançamentos'}
-                  {section === 'ofertas' && 'Em Alta & Ofertas na Microsoft Store'}
-                  {section === 'gamepass' && 'Catálogo Xbox Game Pass'}
-                  {section === 'ferramentas' && 'Ferramentas, Truque da Nova Zelândia & Rewards'}
-                </h1>
-              </div>
-              <div className="w-full lg:max-w-xl">
-                <SmartSearch size="lg" slashShortcut />
-              </div>
-            </div>
-          </section>
+        <main className="relative z-10 mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pt-6 sm:px-6 sm:pt-8 lg:px-10">
+          <h1 className="text-left font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">
+            {section === 'lancamentos' && 'Radar de Próximos Lançamentos'}
+            {section === 'ofertas' && 'Em Alta & Ofertas na Microsoft Store'}
+            {section === 'gamepass' && 'Catálogo Xbox Game Pass'}
+            {section === 'ferramentas' && 'Ferramentas, Truque da Nova Zelândia & Rewards'}
+          </h1>
 
           {section === 'lancamentos' && (
             <ReleasesSection
@@ -653,7 +642,7 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
   const nextBatchCount = Math.min(pageSize, remainingCount);
 
   return (
-    <section id="releases-toolbar" className="mt-8 scroll-mt-32 lg:scroll-mt-24">
+    <section id="releases-toolbar" className="mt-6 scroll-mt-32 lg:scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="liquid-pill-bar no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:w-auto sm:flex-wrap">
           {[
@@ -799,7 +788,7 @@ function OffersSection({ portal, loading, nowMs, filter, setFilter }) {
   }, [portal, filter]);
 
   return (
-    <section className="mt-8">
+    <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="liquid-pill-bar no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:w-auto sm:flex-wrap">
           {[
@@ -855,7 +844,7 @@ function GamePassSection({ portal, loading, nowMs, filter, setFilter }) {
   }, [portal, filter]);
 
   return (
-    <section className="mt-8">
+    <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="liquid-pill-bar no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:w-auto sm:flex-wrap">
           {[
@@ -913,7 +902,7 @@ function GamePassSection({ portal, loading, nowMs, filter, setFilter }) {
 
 function ToolsSection() {
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-6 space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <NzTimezoneWidget expanded />
         <RewardsCalculatorWidget expanded />

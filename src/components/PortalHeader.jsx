@@ -56,9 +56,9 @@ export default function PortalHeader({
     return () => window.removeEventListener('keydown', onKey);
   }, [searchModalOpen]);
 
-  // Na página do jogo (sem barra de busca no corpo), '/' abre o mesmo modal de busca rápida.
+  // Quando não há barra de busca dedicada no corpo da página, '/' abre o modal de busca rápida.
   useEffect(() => {
-    if (showSearch || !isGamePage) return;
+    if (showSearch || overlayHero || searchModalOpen) return;
     const onKey = (e) => {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = document.activeElement?.tagName;
@@ -68,7 +68,7 @@ export default function PortalHeader({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showSearch, isGamePage]);
+  }, [showSearch, overlayHero, searchModalOpen]);
 
   const positionClass = overlayHero ? 'fixed inset-x-0 top-0 z-40' : 'sticky top-0 z-40';
   const surfaceClass =
