@@ -2,7 +2,7 @@ import { getGamesByIds, resolveMissingReleaseDates } from './xbox.js';
 
 const PORTAL_CACHE_TTL_MS = 5 * 60 * 1000;
 const PORTAL_STORAGE_TTL_MS = 30 * 60 * 1000;
-const PORTAL_STORAGE_KEY = 'xbox_quando_lanca_portal_v2';
+const PORTAL_STORAGE_KEY = 'xbox_quando_lanca_portal_v3';
 let cachedPortal = null;
 let cachedAt = 0;
 
@@ -266,7 +266,7 @@ export async function getPortalData(signal, options = {}) {
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
-    const feedTimeout = setTimeout(() => controller.abort(), 5500);
+    const feedTimeout = setTimeout(() => controller.abort(), 7500);
     try {
       const res = await fetch('/api/portal-feed', { signal: controller.signal });
       if (res.ok) {

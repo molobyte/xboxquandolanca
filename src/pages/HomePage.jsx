@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
+  CalendarRange,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Gamepad2,
   History,
   Info,
+  LayoutGrid,
   Sparkles,
   Tag,
 } from 'lucide-react';
@@ -18,6 +20,7 @@ import SmartSearch from '../components/SmartSearch.jsx';
 import PortalHeader from '../components/PortalHeader.jsx';
 import PortalFooter from '../components/PortalFooter.jsx';
 import GamePortalCard from '../components/GamePortalCard.jsx';
+import ReleasesTimeline from '../components/ReleasesTimeline.jsx';
 import {
   NzTimezoneWidget,
   RewardsCalculatorWidget,
@@ -28,6 +31,11 @@ import {
   getPortalData,
   getRecentGames,
 } from '../lib/portal.js';
+import {
+  getSavedReleaseView,
+  groupReleasesByTimeline,
+  saveReleaseView,
+} from '../lib/releaseCalendar.js';
 import { gamePath, navigate, sectionPath } from '../lib/router.js';
 
 const QUICK_PICKS = [
@@ -38,7 +46,7 @@ const QUICK_PICKS = [
   { id: '9N4PT8HGCDHQ', label: 'Gears of War: E-Day' },
 ];
 
-export default function HomePage({ section = 'geral' }) {
+export default function HomePage({ section = 'geral', releaseFilter = 'all' }) {
   const [portal, setPortal] = useState(() => getCachedPortalSnapshot());
   const [loading, setLoading] = useState(() => !getCachedPortalSnapshot());
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -48,10 +56,13 @@ export default function HomePage({ section = 'geral' }) {
   // Sub-filtros das seções
   const [popularTab, setPopularTab] = useState('trending');
   const [gpOverviewTab, setGpOverviewTab] = useState('comingSoonGp');
-  const [releaseFilter, setReleaseFilter] = useState('all');
   const [releaseSort, setReleaseSort] = useState('soonest');
   const [offersFilter, setOffersFilter] = useState('trending');
   const [gpFilter, setGpFilter] = useState('comingSoon');
+
+  const handleReleaseFilterChange = (nextFilter) => {
+    navigate(sectionPath('lancamentos', { filter: nextFilter }), { replace: true });
+  };
 
   useEffect(() => {
     document.title = 'Quando Lança?';
@@ -207,7 +218,7 @@ export default function HomePage({ section = 'geral' }) {
               loading={loading}
               nowMs={nowMs}
               filter={releaseFilter}
-              setFilter={setReleaseFilter}
+              setFilter={handleReleaseFilterChange}
               sort={releaseSort}
               setSort={setReleaseSort}
             />
@@ -588,8 +599,14 @@ function getReleasesPageSize() {
 }
 
 function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setSort }) {
+  const [viewMode, setViewMode] = useState(() => getSavedReleaseView());
   const [pageSize, setPageSize] = useState(() => getReleasesPageSize());
   const [visibleCount, setVisibleCount] = useState(() => getReleasesPageSize());
+
+  const handleViewChange = (nextView) => {
+    setViewMode(nextView);
+    saveReleaseView(nextView);
+  };
 
   useEffect(() => {
     const onResize = () => {
@@ -602,22 +619,33 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
 
   useEffect(() => {
     setVisibleCount(getReleasesPageSize());
-  }, [filter, sort]);
+  }, [filter, sort, viewMode]);
+
+  const gamePassIds = useMemo(
+    () => new Set((portal?.comingSoonGp || []).map((g) => g.id)),
+    [portal]
+  );
 
   const items = useMemo(() => {
     if (!portal) return [];
-    let list = [...(portal.upcoming || [])];
+    let list = (portal.upcoming || []).map((g) =>
+      gamePassIds.has(g.id) && !g.inGamePass ? { ...g, inGamePass: true } : g
+    );
     if (filter === 'dated') list = list.filter((g) => g.releaseDate && !g.releaseTba);
     if (filter === 'tba') list = list.filter((g) => g.releaseTba || !g.releaseDate);
     if (filter === 'gamepass') {
-      const gpIds = new Set((portal.comingSoonGp || []).map((g) => g.id));
-      list = list.filter((g) => gpIds.has(g.id) || g.inGamePass);
+      list = list.filter((g) => gamePassIds.has(g.id) || g.inGamePass);
     }
     if (sort === 'alpha') {
-      list.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+      list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
     }
     return list;
-  }, [portal, filter, sort]);
+  }, [portal, filter, sort, gamePassIds]);
+
+  const timeline = useMemo(
+    () => groupReleasesByTimeline(items, { nowMs, sort, gamePassIds }),
+    [items, nowMs, sort, gamePassIds]
+  );
 
   const visibleItems = useMemo(() => items.slice(0, visibleCount), [items, visibleCount]);
   const hasMore = visibleCount < items.length;
@@ -625,7 +653,7 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
   const nextBatchCount = Math.min(pageSize, remainingCount);
 
   return (
-    <section className="mt-8">
+    <section id="releases-toolbar" className="mt-8 scroll-mt-32 lg:scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="liquid-pill-bar no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:w-auto sm:flex-wrap">
           {[
@@ -638,6 +666,7 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
               key={btn.id}
               type="button"
               onClick={() => setFilter(btn.id)}
+              aria-pressed={filter === btn.id}
               className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition sm:px-3.5 sm:py-1.5 sm:text-xs ${
                 filter === btn.id
                   ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
@@ -649,52 +678,109 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* Alternador Linha do Tempo vs. Grade */}
+          <div
+            role="group"
+            aria-label="Modo de visualização dos lançamentos"
+            className="liquid-pill-bar inline-flex items-center gap-0.5 rounded-full p-1"
+          >
+            {[
+              { id: 'timeline', label: 'Linha do Tempo', icon: CalendarRange },
+              { id: 'grid', label: 'Grade', icon: LayoutGrid },
+            ].map((mode) => {
+              const Icon = mode.icon;
+              const active = viewMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => handleViewChange(mode.id)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:py-1 sm:text-xs ${
+                    active
+                      ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'text-white/55 hover:text-white'
+                  }`}
+                >
+                  <Icon className={`h-3.5 w-3.5 ${active ? 'text-xbox-neon' : 'text-white/45'}`} />
+                  <span>{mode.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {!loading && (
             <span className="liquid-glass-subtle rounded-full px-3 py-1.5 font-mono text-xs text-white/60">
-              {visibleItems.length} de {items.length} títulos
+              {viewMode === 'timeline'
+                ? `${items.length} ${items.length === 1 ? 'título' : 'títulos'}`
+                : `${visibleItems.length} de ${items.length} títulos`}
             </span>
           )}
-          <span className="text-[11px] font-medium text-white/45">
-            Ordenar:
-          </span>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-base font-medium text-white outline-hidden focus:border-white/25 sm:text-xs"
-          >
-            <option value="soonest" className="bg-[#0e1210]">Mais próximos primeiro</option>
-            <option value="alpha" className="bg-[#0e1210]">Ordem alfabética (A-Z)</option>
-          </select>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-medium text-white/45">Ordenar:</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-base font-medium text-white outline-hidden focus:border-white/25 sm:text-xs"
+            >
+              <option value="soonest" className="bg-[#0e1210]">
+                Mais próximos primeiro
+              </option>
+              <option value="alpha" className="bg-[#0e1210]">
+                Ordem alfabética (A-Z)
+              </option>
+            </select>
+          </div>
         </div>
       </div>
 
       {loading ? (
-        <CardsSkeleton count={8} />
-      ) : visibleItems.length > 0 ? (
-        <>
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {visibleItems.map((g, idx) => (
-              <GamePortalCard key={g.id} game={g} nowMs={nowMs} variant="wide" priority={idx < 4} />
-            ))}
-          </div>
-
-          {hasMore && (
-            <div className="mt-8 flex flex-col items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + pageSize)}
-                className="liquid-glass group inline-flex items-center gap-2 rounded-full border border-white/15 px-6 py-3 text-xs font-semibold text-white transition hover:border-xbox-neon/45 hover:bg-xbox-green/20 sm:text-sm"
-              >
-                <span>Carregar mais (+{nextBatchCount})</span>
-                <ChevronDown className="h-4 w-4 text-xbox-neon transition-transform group-hover:translate-y-0.5" />
-              </button>
-              <span className="font-mono text-[11px] text-white/45">
-                Exibindo {visibleItems.length} de {items.length} lançamentos
-              </span>
+        viewMode === 'timeline' ? (
+          <TimelineSkeleton />
+        ) : (
+          <CardsSkeleton count={8} />
+        )
+      ) : items.length > 0 ? (
+        viewMode === 'timeline' ? (
+          <ReleasesTimeline
+            timeline={timeline}
+            nowMs={nowMs}
+            topAnchorId="releases-toolbar"
+          />
+        ) : (
+          <>
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {visibleItems.map((g, idx) => (
+                <GamePortalCard
+                  key={g.id}
+                  game={g}
+                  nowMs={nowMs}
+                  variant="wide"
+                  priority={idx < 4}
+                  dayOneGamePass={g.inGamePass}
+                />
+              ))}
             </div>
-          )}
-        </>
+
+            {hasMore && (
+              <div className="mt-8 flex flex-col items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + pageSize)}
+                  className="liquid-glass group inline-flex items-center gap-2 rounded-full border border-white/15 px-6 py-3 text-xs font-semibold text-white transition hover:border-xbox-neon/45 hover:bg-xbox-green/20 sm:text-sm"
+                >
+                  <span>Carregar mais (+{nextBatchCount})</span>
+                  <ChevronDown className="h-4 w-4 text-xbox-neon transition-transform group-hover:translate-y-0.5" />
+                </button>
+                <span className="font-mono text-[11px] text-white/45">
+                  Exibindo {visibleItems.length} de {items.length} lançamentos
+                </span>
+              </div>
+            )}
+          </>
+        )
       ) : (
         <EmptyStrip text="Nenhum jogo encontrado para este filtro." />
       )}
@@ -948,6 +1034,25 @@ function CardsSkeleton({ count = 8 }) {
           className="aspect-[16/10] animate-pulse rounded-2xl border border-white/[0.07] bg-[#141a16]"
         />
       ))}
+    </div>
+  );
+}
+
+function TimelineSkeleton() {
+  return (
+    <div className="mt-5 space-y-6">
+      <div className="flex gap-2 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#141a16]/70 p-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="h-7 w-24 shrink-0 animate-pulse rounded-full bg-white/[0.07]" />
+        ))}
+      </div>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="h-7 w-48 animate-pulse rounded-lg bg-white/[0.08]" />
+          <div className="h-6 w-20 animate-pulse rounded-full bg-white/[0.06]" />
+        </div>
+        <CardsSkeleton count={4} />
+      </div>
     </div>
   );
 }

@@ -15,5 +15,5 @@ export default function App() {
       </Suspense>
     );
   }
-  return <HomePage section={route.section} />;
+  return <HomePage section={route.section} releaseFilter={route.releaseFilter} />;
 }

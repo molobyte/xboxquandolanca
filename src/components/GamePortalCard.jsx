@@ -53,6 +53,7 @@ export default function GamePortalCard({
   badgeOverride = null,
   variant = 'wide',
   priority = false,
+  dayOneGamePass = false,
   className = '',
 }) {
   const badge = badgeOverride || getReleaseBadge(game, nowMs);
@@ -268,9 +269,17 @@ export default function GamePortalCard({
             </span>
           )}
           {game.inGamePass && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/85 backdrop-blur-md">
-              <Gamepad2 className="h-2.5 w-2.5 text-xbox-neon" />
-              Game Pass
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider backdrop-blur-md ${
+                dayOneGamePass
+                  ? 'border-xbox-neon/45 bg-xbox-green/75 font-semibold text-white shadow-[0_0_12px_-2px_rgba(74,222,128,0.45)]'
+                  : 'border-white/15 bg-black/60 text-white/85'
+              }`}
+            >
+              <Gamepad2
+                className={`h-2.5 w-2.5 ${dayOneGamePass ? 'text-xbox-lime' : 'text-xbox-neon'}`}
+              />
+              {dayOneGamePass ? 'Day One · GP' : 'Game Pass'}
             </span>
           )}
         </div>

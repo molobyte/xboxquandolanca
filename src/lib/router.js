@@ -1,29 +1,36 @@
 import { useEffect, useState } from 'react';
+import { RELEASE_FILTERS } from './releaseCalendar.js';
 
 export const PORTAL_SECTIONS = ['geral', 'lancamentos', 'ofertas', 'gamepass', 'ferramentas'];
+export { RELEASE_FILTERS };
 
 const NAV_EVENT = 'xbox-route-change';
 
 /**
  * Roteador SPA com URLs limpas (History API) para suportar Open Graph dinâmico
  * em WhatsApp/Discord/X, mantendo 100% de compatibilidade com links legados em hash (#/...).
- *   /                     -> home (seção geral)
- *   /?secao=lancamentos   -> home (seção específica)
- *   /jogo/<ID>            -> página do jogo
- *   /recapTGA2026         -> postagem especial do The Game Awards 2026 (rota direta)
+ *   /                                   -> home (seção geral)
+ *   /?secao=lancamentos                 -> home (seção específica)
+ *   /?secao=lancamentos&filtro=gamepass -> home (lançamentos com filtro sincronizado)
+ *   /jogo/<ID>                          -> página do jogo
+ *   /recapTGA2026                       -> postagem especial do The Game Awards 2026 (rota direta)
  */
 function parsePathAndQuery(path = '/', query = '') {
   if (/^\/recaptga2026\/?$/i.test(path)) {
-    return { name: 'recap-tga-2026', section: 'geral' };
+    return { name: 'recap-tga-2026', section: 'geral', releaseFilter: 'all' };
   }
 
   const game = path.match(/^\/jogo\/([A-Za-z0-9]{12})\/?$/);
-  if (game) return { name: 'game', id: game[1].toUpperCase(), section: 'geral' };
+  if (game) return { name: 'game', id: game[1].toUpperCase(), section: 'geral', releaseFilter: 'all' };
 
   const params = new URLSearchParams(query);
   const sec = params.get('secao');
   const section = PORTAL_SECTIONS.includes(sec) ? sec : 'geral';
-  return { name: 'home', section };
+  const rawFilter = params.get('filtro');
+  const releaseFilter =
+    section === 'lancamentos' && RELEASE_FILTERS.includes(rawFilter) ? rawFilter : 'all';
+
+  return { name: 'home', section, releaseFilter };
 }
 
 function getCurrentRoute() {
@@ -78,12 +85,17 @@ export function useRoute() {
   return route;
 }
 
-export function navigate(path) {
+export function navigate(path, options = {}) {
+  const { replace = false } = options;
   const target = path && path.startsWith('/') ? path : `/${path || ''}`;
   const current = `${window.location.pathname}${window.location.search}`;
   if (current === target && !window.location.hash) return;
   try {
-    window.history.pushState({}, '', target);
+    if (replace) {
+      window.history.replaceState({}, '', target);
+    } else {
+      window.history.pushState({}, '', target);
+    }
     window.dispatchEvent(new Event(NAV_EVENT));
   } catch {
     window.location.hash = target;
@@ -91,5 +103,18 @@ export function navigate(path) {
 }
 
 export const gamePath = (id) => `/jogo/${id}`;
-export const sectionPath = (section) => (section && section !== 'geral' ? `/?secao=${section}` : '/');
+export function sectionPath(section, options = {}) {
+  if (!section || section === 'geral') return '/';
+  const params = new URLSearchParams();
+  params.set('secao', section);
+  if (
+    section === 'lancamentos' &&
+    options.filter &&
+    options.filter !== 'all' &&
+    RELEASE_FILTERS.includes(options.filter)
+  ) {
+    params.set('filtro', options.filter);
+  }
+  return `/?${params.toString()}`;
+}
 export const RECAP_TGA_2026_PATH = '/recapTGA2026';
