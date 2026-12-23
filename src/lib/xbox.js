@@ -124,16 +124,23 @@ const GAME_PASS_PRODUCT_RE = /CFQ7TTC0(KHS0|K6L8|KGQ8|P85B|K5DJ)/i;
 function extractInGamePass(p) {
   const now = Date.now();
   for (const sku of p.DisplaySkuAvailabilities || []) {
+    if (String(sku.Sku?.SkuType || '').toLowerCase() === 'trial') continue;
     for (const a of sku.Availabilities || []) {
       if (!a.Actions?.includes('License')) continue;
       const start = a.Conditions?.StartDate ? new Date(a.Conditions.StartDate).getTime() : 0;
       const end = a.Conditions?.EndDate ? new Date(a.Conditions.EndDate).getTime() : Infinity;
       if (start > now || now > end) continue;
 
-      const keys = (a.LicensingData?.SatisfyingEntitlementKeys || []).flatMap(
-        (item) => item.EntitlementKeys || []
-      );
-      if (keys.some((k) => GAME_PASS_PRODUCT_RE.test(k))) {
+      // SatisfyingEntitlementKeys é um OR entre cláusulas, onde cada EntitlementKeys é um AND.
+      // Licenças legadas de Games with Gold / FullWithSubscription combinam um produto + CFQ7TTC0K5DJ:000K
+      // na mesma cláusula (ex: [FullWithSubscription, big:CFQ7TTC0K5DJ:000K]) e NÃO significam catálogo ativo.
+      // Só considera no Game Pass quando uma cláusula é satisfeita exclusivamente por assinatura Game Pass.
+      const clauses = a.LicensingData?.SatisfyingEntitlementKeys || [];
+      const hasStandaloneGamePass = clauses.some((item) => {
+        const keys = item?.EntitlementKeys || [];
+        return keys.length > 0 && keys.every((k) => GAME_PASS_PRODUCT_RE.test(k));
+      });
+      if (hasStandaloneGamePass) {
         return true;
       }
     }

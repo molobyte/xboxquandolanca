@@ -178,15 +178,21 @@ function extractPrice(p) {
 function extractInGamePass(p) {
   const now = Date.now();
   for (const sku of p.DisplaySkuAvailabilities || []) {
+    if (String(sku.Sku?.SkuType || '').toLowerCase() === 'trial') continue;
     for (const a of sku.Availabilities || []) {
       if (!a.Actions?.includes('License')) continue;
       const start = a.Conditions?.StartDate ? new Date(a.Conditions.StartDate).getTime() : 0;
       const end = a.Conditions?.EndDate ? new Date(a.Conditions.EndDate).getTime() : Infinity;
       if (start > now || now > end) continue;
-      const keys = (a.LicensingData?.SatisfyingEntitlementKeys || []).flatMap(
-        (item) => item.EntitlementKeys || []
-      );
-      if (keys.some((k) => GAME_PASS_PRODUCT_RE.test(k))) return true;
+
+      // SatisfyingEntitlementKeys é um OR entre cláusulas, onde cada EntitlementKeys é um AND.
+      // Ignora cláusulas compostas (ex: Games with Gold / FullWithSubscription + CFQ7TTC0K5DJ:000K).
+      const clauses = a.LicensingData?.SatisfyingEntitlementKeys || [];
+      const hasStandaloneGamePass = clauses.some((item) => {
+        const keys = item?.EntitlementKeys || [];
+        return keys.length > 0 && keys.every((k) => GAME_PASS_PRODUCT_RE.test(k));
+      });
+      if (hasStandaloneGamePass) return true;
     }
   }
   return false;
