@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import XboxLogo from './XboxLogo.jsx';
+import PaganiniLogo from './PaganiniLogo.jsx';
 import { navigate, sectionPath } from '../lib/router.js';
 
 const rawUpdatedAt =
@@ -20,10 +20,17 @@ export default function PortalFooter() {
   return (
     <footer className="mt-20 border-t border-white/[0.06] bg-[#060807]">
       <div className="mx-auto flex max-w-[1480px] flex-col gap-6 px-4 py-9 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-10">
-        <div className="flex items-start gap-3">
-          <span className="liquid-glass-subtle mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
-            <XboxLogo className="h-4 w-4 text-xbox-neon" />
-          </span>
+        <div className="flex items-end gap-3">
+          <a
+            href="https://paganini.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="paganini.dev"
+            title="paganini.dev"
+            className="flex h-9 w-9 shrink-0 items-center justify-center transition-opacity hover:opacity-85"
+          >
+            <PaganiniLogo className="h-9 w-9 text-[#F82C04]" />
+          </a>
           <div>
             <p className="font-display text-sm font-semibold text-white/90">
               Quando lança? · Portal de Lançamentos Xbox Brasil
