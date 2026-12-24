@@ -23,6 +23,7 @@ import GamePortalCard from '../components/GamePortalCard.jsx';
 import ReleasesTimeline from '../components/ReleasesTimeline.jsx';
 import {
   NzTimezoneWidget,
+  PortalPostsWidget,
   RewardsCalculatorWidget,
   StoreLookupGuideWidget,
 } from '../components/PortalSidebarTools.jsx';
@@ -246,7 +247,7 @@ function HeroSearchSection({ bgSlides, activeBgIndex, recentGames }) {
   const isCompactScreen = typeof window !== 'undefined' && window.innerWidth < 640;
 
   return (
-    <section className="relative flex min-h-[58vh] flex-col items-center justify-center px-3.5 pb-10 pt-36 sm:min-h-[76vh] sm:px-6 sm:pb-16 sm:pt-44 lg:min-h-[78vh] lg:px-10 lg:pt-36">
+    <section className="relative flex min-h-[58vh] flex-col items-center justify-center px-3.5 pb-10 pt-24 sm:min-h-[76vh] sm:px-6 sm:pb-16 sm:pt-36 lg:min-h-[78vh] lg:px-10 lg:pt-28">
       {/* Camada de backgrounds em movimento lento e crossfade suave */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[#0a0d0b]">
         <div
@@ -570,10 +571,10 @@ function OverviewSection({
           )}
         </section>
 
-        {/* Barra Lateral de Ferramentas */}
+        {/* Barra Lateral de Ferramentas e Postagens */}
         <aside className="min-w-0 space-y-5 xl:col-span-4">
           <RewardsCalculatorWidget />
-          <StoreLookupGuideWidget />
+          <PortalPostsWidget />
         </aside>
       </div>
     </div>

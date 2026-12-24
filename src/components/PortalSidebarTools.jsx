@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Calculator, CircleQuestionMark, Clock, ExternalLink, Globe, Link2, Zap } from 'lucide-react';
+import {
+  ArrowRight,
+  Calculator,
+  CircleQuestionMark,
+  Clock,
+  ExternalLink,
+  Globe,
+  Link2,
+  Newspaper,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import CountryFlag from './CountryFlag.jsx';
 import { getBrasiliaAndNzClocks } from '../lib/portal.js';
 import { calcularPontosRewards, formatarPontosRewards, REWARDS_TAXA_PADRAO } from '../lib/rewards.js';
-import { gamePath, navigate, sectionPath } from '../lib/router.js';
+import { gamePath, navigate, RECAP_TGA_2026_PATH, sectionPath } from '../lib/router.js';
 
 const PRESET_PRICES = [50, 149, 199, 299, 349];
 
@@ -209,6 +220,69 @@ const SAMPLE_LINKS = [
   { id: '9NW6JK0ZC9J6', label: 'Tropico 7' },
   { id: '9N431PX143P8', label: 'Forza Horizon 6' },
 ];
+
+const PORTAL_POSTS = [
+  {
+    path: RECAP_TGA_2026_PATH,
+    badge: 'TGA 2026',
+    date: '11 dez 2026',
+    title: 'Recap The Game Awards 2026: Anúncios, trailers e vencedores',
+    summary:
+      'Confira os 57 anúncios na ordem do palco com trailers oficiais e a lista completa das 30 categorias premiadas.',
+  },
+];
+
+export function PortalPostsWidget() {
+  return (
+    <div className="liquid-glass min-w-0 rounded-2xl p-5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/60">
+          <Newspaper className="h-3.5 w-3.5 text-xbox-neon" />
+          Postagens
+        </span>
+        <span className="liquid-glass-subtle rounded-full px-2 py-0.5 font-mono text-[10px] text-white/55">
+          {PORTAL_POSTS.length === 1 ? '1 especial' : `${PORTAL_POSTS.length} especiais`}
+        </span>
+      </div>
+
+      <div className="mt-3.5 space-y-2.5">
+        {PORTAL_POSTS.map((post) => (
+          <a
+            key={post.path}
+            href={post.path}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigate(post.path);
+            }}
+            className="group block rounded-xl border border-amber-400/20 bg-linear-to-br from-amber-400/[0.08] via-white/[0.03] to-transparent p-3.5 transition-all duration-200 hover:border-amber-300/40 hover:from-amber-400/[0.13] hover:shadow-[0_14px_30px_-16px_rgba(245,158,11,0.35)]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                <Trophy className="h-2.5 w-2.5 text-amber-300" />
+                {post.badge}
+              </span>
+              <span className="font-mono text-[10px] text-white/45">{post.date}</span>
+            </div>
+
+            <h3 className="mt-2.5 font-display text-[15px] font-bold leading-snug text-white transition-colors group-hover:text-amber-100">
+              {post.title}
+            </h3>
+
+            <p className="mt-1.5 text-xs leading-relaxed text-white/60">
+              {post.summary}
+            </p>
+
+            <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-200/90 transition-colors group-hover:text-amber-200">
+              <span>Ler recap completo</span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function StoreLookupGuideWidget() {
   return (

@@ -524,7 +524,7 @@ export default function RecapTga2026Page() {
         <div className="absolute inset-0 bg-grid opacity-[0.03]" />
       </div>
 
-      <PortalHeader activeSection="" hideTgaBanner />
+      <PortalHeader activeSection="" />
 
       <main className="relative z-10 mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-4 pt-5 sm:px-6 sm:pt-7 lg:px-10 lg:pt-8">
         {/* Seletor Mobile (Timeline dos eventos vs. Vencedores do prêmio) */}
