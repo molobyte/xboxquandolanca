@@ -1,7 +1,7 @@
 // vite-portal-feed-plugin.js
 // Fornece o endpoint /api/portal-feed com listas oficiais ao vivo da Microsoft Store e Xbox Game Pass (BR).
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_TTL_MS = 20 * 60 * 1000;
 let cachedFeed = null;
 let cachedAt = 0;
 let inflightFeedPromise = null;
@@ -10,7 +10,10 @@ const SIGLS = {
   comingSoonGp: '095bda36-f5cd-43f2-9ee1-0a72f371fb96',
   recentGp: 'f13cf6b4-57e6-4459-89df-6aec18cf0538',
   leavingSoonGp: '393f05bf-e596-4ef6-9487-6d4fa0eab987',
+  cloudGaming: '29a81209-df6f-41fd-a528-2ae6b91f719c',
 };
+
+const DEALS_CHANNEL_ID = 'DynamicChannel.GameDeals';
 
 const REQUEST_HEADERS = {
   'User-Agent':
@@ -18,11 +21,40 @@ const REQUEST_HEADERS = {
   Accept: 'application/json',
 };
 
+const EMPTY_FILTERS_B64 = Buffer.from('{}').toString('base64');
+
 const UPCOMING_FILTERS_B64 = Buffer.from(
   JSON.stringify({
     orderby: { id: 'orderby', choices: [{ id: 'ReleaseDate desc' }] },
   })
 ).toString('base64');
+
+const DEALS_DISCOUNT_FILTERS_B64 = Buffer.from(
+  JSON.stringify({
+    orderby: { id: 'orderby', choices: [{ id: 'DiscountPercentage desc' }] },
+  })
+).toString('base64');
+
+function extractProductSummaries(data) {
+  if (!data?.productSummaries) return [];
+  return Array.isArray(data.productSummaries)
+    ? data.productSummaries
+    : Object.values(data.productSummaries);
+}
+
+function collectCloudGamingIds(data, targetSet) {
+  if (!targetSet) return;
+  for (const s of extractProductSummaries(data)) {
+    const id = s?.productId;
+    if (typeof id !== 'string' || !/^[A-Z0-9]{12}$/i.test(id)) continue;
+    const hasXCloud =
+      (Array.isArray(s.availableOn) && s.availableOn.includes('XCloud')) ||
+      Boolean(s.xCloudPropertiesV2 || s.xCloudProperties);
+    if (hasXCloud) {
+      targetSet.add(id.toUpperCase());
+    }
+  }
+}
 
 async function fetchJsonWithTimeout(url, headers = {}, options = {}) {
   const controller = new AbortController();
@@ -55,12 +87,13 @@ async function fetchSiglIds(siglId, limit = 16) {
     .slice(0, limit);
 }
 
-async function fetchTrendingStoreIds(limit = 32) {
+async function fetchTrendingStoreIds(limit = 32, cloudSet = null) {
   const url = 'https://emerald.xboxservices.com/xboxcomfd/browse?locale=pt-BR';
   const data = await fetchJsonWithTimeout(url, {
     'x-ms-api-version': '1.0',
     'ms-cv': 'portal.1',
   });
+  collectCloudGamingIds(data, cloudSet);
   const channel = Object.values(data?.channels || {})[0];
   const products = channel?.products || [];
   return products
@@ -102,6 +135,128 @@ async function fetchUpcomingBrowsePage(skipCount, timeoutMs = 3500) {
   );
 }
 
+async function fetchStoreDealsBrowsePage(
+  skipCount,
+  {
+    channelId = DEALS_CHANNEL_ID,
+    filtersB64 = EMPTY_FILTERS_B64,
+    channelKey = 'BROWSE_CHANNELID=DYNAMICCHANNEL.GAMEDEALS_FILTERS=',
+    timeoutMs = 4000,
+  } = {}
+) {
+  const encodedCT = buildBrowseSkipToken(skipCount);
+  const body = JSON.stringify({
+    Filters: filtersB64,
+    ReturnFilters: false,
+    ChannelKeyToBeUsedInResponse: channelKey,
+    ChannelId: channelId,
+    ...(encodedCT ? { EncodedCT: encodedCT } : {}),
+  });
+
+  return fetchJsonWithTimeout(
+    'https://emerald.xboxservices.com/xboxcomfd/browse?locale=pt-BR',
+    {
+      'x-ms-api-version': '1.1',
+      'ms-cv': 'portal.1',
+      'Content-Type': 'application/json',
+    },
+    { method: 'POST', body, timeoutMs }
+  );
+}
+
+function hasActiveDealSummary(summary) {
+  const prices = summary?.specificPrices?.purchaseable;
+  if (!Array.isArray(prices) || prices.length === 0) return true;
+  return prices.some(
+    (p) =>
+      (typeof p?.discountPercentage === 'number' && p.discountPercentage > 0) ||
+      (typeof p?.msrp === 'number' && typeof p?.listPrice === 'number' && p.msrp > p.listPrice && p.listPrice > 0)
+  );
+}
+
+/**
+ * Consulta o canal oficial de ofertas/descontos da Xbox Store BR via Emerald Browse API
+ * (DynamicChannel.GameDeals) com paginação em paralelo: combina os destaques mais populares
+ * em promoção + os maiores percentuais de desconto ativos na loja brasileira.
+ */
+async function fetchStoreDealsIds(maxIds = 160, cloudSet = null) {
+  const popularSkips = [0, 25, 50, 75, 100];
+  const deepDiscountSkips = [0, 25];
+
+  const primaryRequests = [
+    ...popularSkips.map((skip) =>
+      fetchStoreDealsBrowsePage(skip, {
+        channelId: DEALS_CHANNEL_ID,
+        filtersB64: EMPTY_FILTERS_B64,
+        channelKey: 'BROWSE_CHANNELID=DYNAMICCHANNEL.GAMEDEALS_FILTERS=',
+        timeoutMs: 4000,
+      })
+    ),
+    ...deepDiscountSkips.map((skip) =>
+      fetchStoreDealsBrowsePage(skip, {
+        channelId: DEALS_CHANNEL_ID,
+        filtersB64: DEALS_DISCOUNT_FILTERS_B64,
+        channelKey: 'BROWSE_CHANNELID=DYNAMICCHANNEL.GAMEDEALS_FILTERS=ORDERBY=DISCOUNTPERCENTAGE DESC',
+        timeoutMs: 4000,
+      })
+    ),
+  ];
+
+  const collectFromPages = (pages) => {
+    const seen = new Set();
+    const ids = [];
+
+    for (const data of pages) {
+      if (!data) continue;
+      collectCloudGamingIds(data, cloudSet);
+
+      const channel = Object.values(data.channels || {})[0];
+      const products = channel?.products || [];
+      if (!products.length) continue;
+
+      const summaryById = new Map();
+      for (const s of extractProductSummaries(data)) {
+        if (s?.productId) summaryById.set(String(s.productId).toUpperCase(), s);
+      }
+
+      for (const p of products) {
+        const rawId = p?.productId;
+        if (typeof rawId !== 'string' || !/^[A-Z0-9]{12}$/i.test(rawId)) continue;
+        const id = rawId.toUpperCase();
+        if (seen.has(id)) continue;
+
+        const summary = summaryById.get(id);
+        if (summary && !hasActiveDealSummary(summary)) continue;
+
+        seen.add(id);
+        ids.push(id);
+        if (ids.length >= maxIds) return ids;
+      }
+    }
+
+    return ids;
+  };
+
+  const primaryPages = await Promise.all(primaryRequests);
+  const primaryIds = collectFromPages(primaryPages);
+  if (primaryIds.length > 0) {
+    return primaryIds;
+  }
+
+  // Fallback: consulta browse global ordenado por DiscountPercentage desc caso o canal mude de nome
+  const fallbackPages = await Promise.all(
+    [0, 25, 50, 75].map((skip) =>
+      fetchStoreDealsBrowsePage(skip, {
+        channelId: '',
+        filtersB64: DEALS_DISCOUNT_FILTERS_B64,
+        channelKey: 'BROWSE_CHANNELID=_FILTERS=ORDERBY=DISCOUNTPERCENTAGE DESC',
+        timeoutMs: 3500,
+      })
+    )
+  );
+  return collectFromPages(fallbackPages);
+}
+
 /**
  * Busca TODOS os próximos lançamentos da Microsoft Store BR.
  * Como a API browse ordena por ReleaseDate DESC (datas mais distantes primeiro,
@@ -109,7 +264,7 @@ async function fetchUpcomingBrowsePage(skipCount, timeoutMs = 3500) {
  * ondas paralelas via SkipCount até cruzar a fronteira de jogos já lançados — evitando
  * cortar os lançamentos iminentes (próximos dias / esta semana).
  */
-async function fetchUpcomingStoreIds(maxIds = 220) {
+async function fetchUpcomingStoreIds(maxIds = 220, cloudSet = null) {
   const nowMs = Date.now();
   const cutoffMs = nowMs - 24 * 60 * 60 * 1000;
   const pageStep = 22;
@@ -125,6 +280,7 @@ async function fetchUpcomingStoreIds(maxIds = 220) {
 
     for (const data of pages) {
       if (!data) continue;
+      collectCloudGamingIds(data, cloudSet);
       const channel = Object.values(data.channels || {})[0];
       const products = channel?.products || [];
       if (!products.length) {
@@ -214,13 +370,41 @@ async function refreshPortalFeed() {
 
   inflightFeedPromise = (async () => {
     try {
-      const [comingSoonGp, recentGp, leavingSoonGp, trending, upcomingStore] = await Promise.all([
+      const emeraldCloudSet = new Set();
+      const [
+        comingSoonGp,
+        recentGp,
+        leavingSoonGp,
+        cloudGamingSigl,
+        trending,
+        upcomingStore,
+        storeDeals,
+      ] = await Promise.all([
         fetchSiglIds(SIGLS.comingSoonGp, 16),
         fetchSiglIds(SIGLS.recentGp, 16),
         fetchSiglIds(SIGLS.leavingSoonGp, 12),
-        fetchTrendingStoreIds(36),
-        fetchUpcomingStoreIds(220),
+        fetchSiglIds(SIGLS.cloudGaming, 1000),
+        fetchTrendingStoreIds(36, emeraldCloudSet),
+        fetchUpcomingStoreIds(220, emeraldCloudSet),
+        fetchStoreDealsIds(160, emeraldCloudSet),
       ]);
+
+      for (const id of cloudGamingSigl) {
+        emeraldCloudSet.add(id.toUpperCase());
+      }
+
+      const feedIdSet = new Set(
+        [
+          ...comingSoonGp,
+          ...recentGp,
+          ...leavingSoonGp,
+          ...trending,
+          ...upcomingStore,
+          ...storeDeals,
+        ].map((id) => id.toUpperCase())
+      );
+
+      const cloudGamingIds = [...feedIdSet].filter((id) => emeraldCloudSet.has(id));
 
       const payload = {
         comingSoonGp,
@@ -228,10 +412,18 @@ async function refreshPortalFeed() {
         leavingSoonGp,
         trending,
         upcomingStore,
+        storeDeals,
+        cloudGamingIds,
         fetchedAt: new Date().toISOString(),
       };
 
-      if (comingSoonGp.length || recentGp.length || trending.length || upcomingStore.length) {
+      if (
+        comingSoonGp.length ||
+        recentGp.length ||
+        trending.length ||
+        upcomingStore.length ||
+        storeDeals.length
+      ) {
         cachedFeed = payload;
         cachedAt = Date.now();
       }

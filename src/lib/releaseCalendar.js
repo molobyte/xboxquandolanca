@@ -50,10 +50,49 @@ function isGamePassTitle(game, gamePassIds) {
   return false;
 }
 
+function getDiscountPct(game) {
+  if (!game?.price || typeof game.price.list !== 'number' || typeof game.price.msrp !== 'number') {
+    return 0;
+  }
+  if (game.price.msrp <= game.price.list || game.price.list <= 0) return 0;
+  return Math.round((1 - game.price.list / game.price.msrp) * 100);
+}
+
 function sortGroupGames(list, sort, isDated) {
   const copy = [...list];
   if (sort === 'alpha') {
     copy.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'pt-BR'));
+    return copy;
+  }
+  if (sort === 'discount') {
+    copy.sort((a, b) => {
+      const diff = getDiscountPct(b) - getDiscountPct(a);
+      if (diff !== 0) return diff;
+      const pa = typeof a.price?.list === 'number' ? a.price.list : Number.MAX_SAFE_INTEGER;
+      const pb = typeof b.price?.list === 'number' ? b.price.list : Number.MAX_SAFE_INTEGER;
+      return pa - pb;
+    });
+    return copy;
+  }
+  if (sort === 'priceAsc') {
+    copy.sort((a, b) => {
+      const pa = typeof a.price?.list === 'number' ? a.price.list : Number.MAX_SAFE_INTEGER;
+      const pb = typeof b.price?.list === 'number' ? b.price.list : Number.MAX_SAFE_INTEGER;
+      if (pa !== pb) return pa - pb;
+      return (a.title || '').localeCompare(b.title || '', 'pt-BR');
+    });
+    return copy;
+  }
+  if (sort === 'rating') {
+    copy.sort((a, b) => {
+      const ra = a.rating?.average ?? -1;
+      const rb = b.rating?.average ?? -1;
+      if (ra !== rb) return rb - ra;
+      const ca = a.rating?.count ?? 0;
+      const cb = b.rating?.count ?? 0;
+      if (ca !== cb) return cb - ca;
+      return (a.title || '').localeCompare(b.title || '', 'pt-BR');
+    });
     return copy;
   }
   if (isDated) {

@@ -2,7 +2,7 @@ import { getGamesByIds, resolveMissingReleaseDates } from './xbox.js';
 
 const PORTAL_CACHE_TTL_MS = 5 * 60 * 1000;
 const PORTAL_STORAGE_TTL_MS = 30 * 60 * 1000;
-const PORTAL_STORAGE_KEY = 'xbox_quando_lanca_portal_v3';
+const PORTAL_STORAGE_KEY = 'xbox_quando_lanca_portal_v4';
 let cachedPortal = null;
 let cachedAt = 0;
 
@@ -30,6 +30,8 @@ const FALLBACK_FEED = {
   recentGp: [],
   leavingSoonGp: [],
   upcomingStore: [],
+  storeDeals: [],
+  cloudGamingIds: [],
 };
 
 function isPureUpgrade(title = '') {
@@ -84,6 +86,9 @@ function mergeEditionInfo(primary, secondary) {
   const merged = {
     ...primary,
     inGamePass: !!(primary.inGamePass || secondary.inGamePass),
+    playAnywhere: !!(primary.playAnywhere || secondary.playAnywhere),
+    cloudGaming: !!(primary.cloudGaming || secondary.cloudGaming),
+    rating: primary.rating || secondary.rating || null,
     cover: primary.cover || secondary.cover,
     hero: primary.hero || secondary.hero,
     cardHero: primary.cardHero || secondary.cardHero,
@@ -154,6 +159,7 @@ export function getCachedPortalSnapshot() {
       comingSoonGp: (d.comingSoonGp || []).map(reviveGameDates),
       recentGp: (d.recentGp || []).map(reviveGameDates),
       leavingSoonGp: (d.leavingSoonGp || []).map(reviveGameDates),
+      storeDeals: (d.storeDeals || d.deals || []).map(reviveGameDates),
       deals: (d.deals || []).map(reviveGameDates),
       fetchedAt: d.fetchedAt,
     };
@@ -168,6 +174,7 @@ function savePortalSnapshot(result) {
       id: g.id,
       title: g.title,
       publisher: g.publisher,
+      developer: g.developer || null,
       category: g.category,
       releaseDate: g.releaseDate ? g.releaseDate.toISOString() : null,
       releaseTba: g.releaseTba,
@@ -176,7 +183,10 @@ function savePortalSnapshot(result) {
       hero: g.hero,
       cardHero: g.cardHero,
       price: g.price,
+      rating: g.rating || null,
       inGamePass: g.inGamePass,
+      playAnywhere: Boolean(g.playAnywhere),
+      cloudGaming: Boolean(g.cloudGaming),
       platforms: g.platforms,
     });
     const payload = {
@@ -188,6 +198,7 @@ function savePortalSnapshot(result) {
         comingSoonGp: (result.comingSoonGp || []).map(compactGame),
         recentGp: (result.recentGp || []).map(compactGame),
         leavingSoonGp: (result.leavingSoonGp || []).map(compactGame),
+        storeDeals: (result.storeDeals || []).map(compactGame),
         deals: (result.deals || []).map(compactGame),
         fetchedAt: result.fetchedAt,
       },
@@ -198,9 +209,42 @@ function savePortalSnapshot(result) {
   }
 }
 
+function hasActiveStoreDiscount(g) {
+  return Boolean(
+    g &&
+      !isPureUpgrade(g.title) &&
+      g.price &&
+      typeof g.price.list === 'number' &&
+      typeof g.price.msrp === 'number' &&
+      g.price.msrp > g.price.list &&
+      g.price.list > 0
+  );
+}
+
 function buildPortalPayload(feed, games) {
-  const byId = new Map(games.map((g) => [g.id.toUpperCase(), g]));
-  const pickList = (ids) => dedupeGames((ids || []).map((id) => byId.get(id.toUpperCase())).filter(Boolean));
+  const gpIds = new Set(
+    [...(feed.comingSoonGp || []), ...(feed.recentGp || [])].map((id) => id.toUpperCase())
+  );
+  const cloudGamingIds = new Set(
+    (feed.cloudGamingIds || []).map((id) => id.toUpperCase())
+  );
+
+  const byId = new Map();
+  for (const g of games) {
+    if (!g?.id) continue;
+    const upperId = g.id.toUpperCase();
+    byId.set(upperId, {
+      ...g,
+      inGamePass: Boolean(g.inGamePass || gpIds.has(upperId)),
+      playAnywhere: Boolean(g.playAnywhere || g.features?.includes('Xbox Play Anywhere')),
+      cloudGaming: Boolean(
+        g.cloudGaming || cloudGamingIds.has(upperId) || g.features?.includes('Jogos na nuvem')
+      ),
+    });
+  }
+
+  const pickList = (ids) =>
+    dedupeGames((ids || []).map((id) => byId.get(id.toUpperCase())).filter(Boolean));
 
   const comingSoonGp = pickList(feed.comingSoonGp);
   const recentGp = pickList(feed.recentGp);
@@ -208,17 +252,12 @@ function buildPortalPayload(feed, games) {
   const trending = pickList(feed.trending);
   const upcomingStore = pickList(feed.upcomingStore);
 
-  const gpIds = new Set([
-    ...comingSoonGp.map((g) => g.id),
-    ...recentGp.map((g) => g.id),
+  const enriched = dedupeGames([
+    ...comingSoonGp,
+    ...upcomingStore,
+    ...trending,
+    ...recentGp,
   ]);
-
-  const enriched = dedupeGames(
-    [...comingSoonGp, ...upcomingStore, ...trending, ...recentGp].map((g) => ({
-      ...g,
-      inGamePass: gpIds.has(g.id),
-    }))
-  );
 
   const currentTs = Date.now();
   const datedUpcoming = enriched
@@ -234,21 +273,23 @@ function buildPortalPayload(feed, games) {
   });
   const upcoming = dedupeGames([...datedUpcoming, ...tbaUpcoming]);
 
-  const deals = dedupeGames(games)
-    .filter((g) => g.price && g.price.msrp > g.price.list && g.price.list > 0)
-    .sort((a, b) => {
-      const pctA = 1 - a.price.list / a.price.msrp;
-      const pctB = 1 - b.price.list / b.price.msrp;
-      return pctB - pctA;
-    });
+  const storeDeals = dedupeGames(
+    (feed.storeDeals || [])
+      .map((id) => byId.get(id.toUpperCase()))
+      .filter(hasActiveStoreDiscount)
+  );
+
+  const extraDiscounted = [...byId.values()].filter(hasActiveStoreDiscount);
+  const deals = dedupeGames([...storeDeals, ...extraDiscounted]);
 
   return {
     upcoming,
     datedUpcoming,
-    trending: trending.map((g) => ({ ...g, inGamePass: gpIds.has(g.id) })),
+    trending,
     comingSoonGp,
     recentGp,
     leavingSoonGp,
+    storeDeals,
     deals,
     fetchedAt: feed.fetchedAt || new Date().toISOString(),
   };
@@ -284,6 +325,7 @@ export async function getPortalData(signal, options = {}) {
   if (
     !feed ||
     (!feed.trending?.length &&
+      !feed.storeDeals?.length &&
       !feed.comingSoonGp?.length &&
       !feed.recentGp?.length &&
       !feed.upcomingStore?.length)
@@ -291,9 +333,10 @@ export async function getPortalData(signal, options = {}) {
     feed = FALLBACK_FEED;
   }
 
-  // Fase 1 (First Paint Rápido): busca primeiro os ~40 IDs prioritários da Home (apenas 2 requisições)
+  // Fase 1 (First Paint Rápido): busca primeiro os IDs prioritários da Home + primeiras ofertas
   const priorityIds = [
     ...(feed.trending || []).slice(0, 14),
+    ...(feed.storeDeals || []).slice(0, 14),
     ...(feed.comingSoonGp || []).slice(0, 8),
     ...(feed.upcomingStore || []).slice(0, 12),
     ...(feed.recentGp || []).slice(0, 6),
@@ -301,6 +344,7 @@ export async function getPortalData(signal, options = {}) {
   ];
 
   const allIds = [
+    ...(feed.storeDeals || []),
     ...(feed.comingSoonGp || []),
     ...(feed.upcomingStore || []),
     ...(feed.trending || []),

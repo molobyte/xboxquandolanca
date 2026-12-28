@@ -21,6 +21,10 @@ import PortalHeader from '../components/PortalHeader.jsx';
 import PortalFooter from '../components/PortalFooter.jsx';
 import GamePortalCard from '../components/GamePortalCard.jsx';
 import ReleasesTimeline from '../components/ReleasesTimeline.jsx';
+import CatalogFilterBar, {
+  applyCatalogFilters,
+  createCatalogFilterState,
+} from '../components/CatalogFilterBar.jsx';
 import {
   NzTimezoneWidget,
   PortalPostsWidget,
@@ -57,8 +61,7 @@ export default function HomePage({ section = 'geral', releaseFilter = 'all' }) {
   // Sub-filtros das seções
   const [popularTab, setPopularTab] = useState('trending');
   const [gpOverviewTab, setGpOverviewTab] = useState('comingSoonGp');
-  const [releaseSort, setReleaseSort] = useState('soonest');
-  const [offersFilter, setOffersFilter] = useState('trending');
+  const [offersFilter, setOffersFilter] = useState('deals');
   const [gpFilter, setGpFilter] = useState('comingSoon');
 
   const handleReleaseFilterChange = (nextFilter) => {
@@ -105,6 +108,7 @@ export default function HomePage({ section = 'geral', releaseFilter = 'all' }) {
               comingSoonGp: [],
               recentGp: [],
               leavingSoonGp: [],
+              storeDeals: [],
               deals: [],
             }
           );
@@ -209,8 +213,6 @@ export default function HomePage({ section = 'geral', releaseFilter = 'all' }) {
               nowMs={nowMs}
               filter={releaseFilter}
               setFilter={handleReleaseFilterChange}
-              sort={releaseSort}
-              setSort={setReleaseSort}
             />
           )}
 
@@ -588,10 +590,13 @@ function getReleasesPageSize() {
   return 16;
 }
 
-function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setSort }) {
+function ReleasesSection({ portal, loading, nowMs, filter, setFilter }) {
   const [viewMode, setViewMode] = useState(() => getSavedReleaseView());
   const [pageSize, setPageSize] = useState(() => getReleasesPageSize());
   const [visibleCount, setVisibleCount] = useState(() => getReleasesPageSize());
+  const [catalogFilters, setCatalogFilters] = useState(() =>
+    createCatalogFilterState('releaseAsc')
+  );
 
   const handleViewChange = (nextView) => {
     setViewMode(nextView);
@@ -609,14 +614,14 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
 
   useEffect(() => {
     setVisibleCount(getReleasesPageSize());
-  }, [filter, sort, viewMode]);
+  }, [filter, viewMode, catalogFilters]);
 
   const gamePassIds = useMemo(
     () => new Set((portal?.comingSoonGp || []).map((g) => g.id)),
     [portal]
   );
 
-  const items = useMemo(() => {
+  const baseItems = useMemo(() => {
     if (!portal) return [];
     let list = (portal.upcoming || []).map((g) =>
       gamePassIds.has(g.id) && !g.inGamePass ? { ...g, inGamePass: true } : g
@@ -626,21 +631,26 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
     if (filter === 'gamepass') {
       list = list.filter((g) => gamePassIds.has(g.id) || g.inGamePass);
     }
-    if (sort === 'alpha') {
-      list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
-    }
     return list;
-  }, [portal, filter, sort, gamePassIds]);
+  }, [portal, filter, gamePassIds]);
+
+  const items = useMemo(
+    () => applyCatalogFilters(baseItems, catalogFilters),
+    [baseItems, catalogFilters]
+  );
+
+  const timelineSort = catalogFilters.sort === 'releaseAsc' ? 'soonest' : catalogFilters.sort;
 
   const timeline = useMemo(
-    () => groupReleasesByTimeline(items, { nowMs, sort, gamePassIds }),
-    [items, nowMs, sort, gamePassIds]
+    () => groupReleasesByTimeline(items, { nowMs, sort: timelineSort, gamePassIds }),
+    [items, nowMs, timelineSort, gamePassIds]
   );
 
   const visibleItems = useMemo(() => items.slice(0, visibleCount), [items, visibleCount]);
   const hasMore = visibleCount < items.length;
   const remainingCount = Math.max(0, items.length - visibleCount);
   const nextBatchCount = Math.min(pageSize, remainingCount);
+  const resetFilters = () => setCatalogFilters(createCatalogFilterState('releaseAsc'));
 
   return (
     <section id="releases-toolbar" className="mt-6 scroll-mt-32 lg:scroll-mt-24">
@@ -707,24 +717,19 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
                 : `${visibleItems.length} de ${items.length} títulos`}
             </span>
           )}
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-medium text-white/45">Ordenar:</span>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="liquid-glass-subtle rounded-full px-3.5 py-1.5 text-base font-medium text-white outline-hidden focus:border-white/25 sm:text-xs"
-            >
-              <option value="soonest" className="bg-[#0e1210]">
-                Mais próximos primeiro
-              </option>
-              <option value="alpha" className="bg-[#0e1210]">
-                Ordem alfabética (A-Z)
-              </option>
-            </select>
-          </div>
         </div>
       </div>
+
+      <CatalogFilterBar
+        games={baseItems}
+        filteredCount={items.length}
+        value={catalogFilters}
+        onChange={setCatalogFilters}
+        onReset={resetFilters}
+        defaultSort="releaseAsc"
+        sortOptions={['releaseAsc', 'alpha', 'priceAsc', 'discount', 'rating']}
+        searchPlaceholder="Buscar próximos lançamentos por jogo, estúdio ou gênero..."
+      />
 
       {loading ? (
         viewMode === 'timeline' ? (
@@ -772,14 +777,58 @@ function ReleasesSection({ portal, loading, nowMs, filter, setFilter, sort, setS
           </>
         )
       ) : (
-        <EmptyStrip text="Nenhum jogo encontrado para este filtro." />
+        <EmptyStrip
+          text={
+            baseItems.length > 0
+              ? 'Nenhum lançamento encontrado para essa combinação de filtros.'
+              : 'Nenhum jogo encontrado para este filtro.'
+          }
+          actionLabel={baseItems.length > 0 ? 'Limpar filtros' : null}
+          onAction={baseItems.length > 0 ? resetFilters : null}
+        />
       )}
     </section>
   );
 }
 
+const OFFERS_PAGE_SIZE = 25;
+
 function OffersSection({ portal, loading, nowMs, filter, setFilter }) {
-  const items = useMemo(() => {
+  const [catalogFilters, setCatalogFilters] = useState(() =>
+    createCatalogFilterState('featured')
+  );
+  const [visibleCount, setVisibleCount] = useState(OFFERS_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(OFFERS_PAGE_SIZE);
+  }, [filter, catalogFilters]);
+
+  useEffect(() => {
+    if (filter === 'free') {
+      setCatalogFilters((prev) =>
+        prev.maxPrice !== '' || prev.minDiscount > 0 || prev.sort === 'discount' || prev.sort === 'priceAsc'
+          ? {
+              ...prev,
+              maxPrice: '',
+              minDiscount: 0,
+              sort:
+                prev.sort === 'discount' || prev.sort === 'priceAsc' ? 'featured' : prev.sort,
+            }
+          : prev
+      );
+    }
+  }, [filter]);
+
+  const tabCounts = useMemo(
+    () => ({
+      deals: (portal?.deals || []).length,
+      trending: (portal?.trending || []).length,
+      free: (portal?.trending || []).filter((g) => g.price && g.price.list === 0).length,
+    }),
+    [portal]
+  );
+
+  const baseItems = useMemo(() => {
     if (!portal) return [];
     if (filter === 'deals') return portal.deals || [];
     if (filter === 'free') {
@@ -788,14 +837,24 @@ function OffersSection({ portal, loading, nowMs, filter, setFilter }) {
     return portal.trending || [];
   }, [portal, filter]);
 
+  const items = useMemo(
+    () => applyCatalogFilters(baseItems, catalogFilters),
+    [baseItems, catalogFilters]
+  );
+
+  const visibleItems = useMemo(() => items.slice(0, visibleCount), [items, visibleCount]);
+  const hasMore = visibleCount < items.length;
+  const nextBatchCount = Math.min(OFFERS_PAGE_SIZE, Math.max(0, items.length - visibleCount));
+  const resetFilters = () => setCatalogFilters(createCatalogFilterState('featured'));
+
   return (
     <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="liquid-pill-bar no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:w-auto sm:flex-wrap">
           {[
-            { id: 'trending', label: 'Em Alta na Loja BR', icon: Flame },
-            { id: 'deals', label: 'Com Desconto Ativo', icon: Tag },
-            { id: 'free', label: 'Gratuitos para Jogar', icon: Sparkles },
+            { id: 'deals', label: 'Ofertas na Loja BR', icon: Tag, count: tabCounts.deals },
+            { id: 'trending', label: 'Em Alta na Loja BR', icon: Flame, count: tabCounts.trending },
+            { id: 'free', label: 'Gratuitos para Jogar', icon: Sparkles, count: tabCounts.free },
           ].map((btn) => {
             const Icon = btn.icon;
             const active = filter === btn.id;
@@ -804,6 +863,7 @@ function OffersSection({ portal, loading, nowMs, filter, setFilter }) {
                 key={btn.id}
                 type="button"
                 onClick={() => setFilter(btn.id)}
+                aria-pressed={active}
                 className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition sm:px-3.5 sm:py-1.5 sm:text-xs ${
                   active
                     ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
@@ -811,38 +871,113 @@ function OffersSection({ portal, loading, nowMs, filter, setFilter }) {
                 }`}
               >
                 <Icon className={`h-3.5 w-3.5 ${active ? 'text-xbox-neon' : 'text-white/40'}`} />
-                {btn.label}
+                <span>{btn.label}</span>
+                {!loading && btn.count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                      active ? 'bg-black/35 text-xbox-mint' : 'bg-white/[0.06] text-white/45'
+                    }`}
+                  >
+                    {btn.count}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-        <span className="liquid-glass-subtle rounded-full px-3 py-1 font-mono text-xs text-white/60">
-          {items.length} títulos
-        </span>
+        {!loading && (
+          <span className="liquid-glass-subtle rounded-full px-3 py-1 font-mono text-xs text-white/60">
+            {items.length} {items.length === 1 ? 'título' : 'títulos'}
+          </span>
+        )}
       </div>
+
+      <CatalogFilterBar
+        games={baseItems}
+        filteredCount={items.length}
+        value={catalogFilters}
+        onChange={setCatalogFilters}
+        onReset={resetFilters}
+        defaultSort="featured"
+        sortOptions={
+          filter === 'free'
+            ? ['featured', 'rating', 'releaseDesc', 'alpha']
+            : ['featured', 'discount', 'priceAsc', 'rating', 'releaseDesc', 'alpha']
+        }
+        showPriceFilter={filter !== 'free'}
+        showDiscountFilter={filter !== 'free'}
+        searchPlaceholder={
+          filter === 'deals'
+            ? 'Buscar ofertas da Xbox Store BR por jogo, estúdio ou gênero...'
+            : 'Buscar nesta lista por jogo, estúdio ou gênero...'
+        }
+      />
 
       {loading ? (
         <PosterGridSkeleton count={10} />
       ) : items.length > 0 ? (
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {items.map((g) => (
-            <GamePortalCard key={g.id} game={g} nowMs={nowMs} variant="poster" />
-          ))}
-        </div>
+        <>
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {visibleItems.map((g, idx) => (
+              <GamePortalCard
+                key={g.id}
+                game={g}
+                nowMs={nowMs}
+                variant="poster"
+                priority={idx < 5}
+              />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="mt-8 flex flex-col items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + OFFERS_PAGE_SIZE)}
+                className="liquid-glass group inline-flex items-center gap-2 rounded-full border border-white/15 px-6 py-3 text-xs font-semibold text-white transition hover:border-xbox-neon/45 hover:bg-xbox-green/20 sm:text-sm"
+              >
+                <span>Carregar mais (+{nextBatchCount})</span>
+                <ChevronDown className="h-4 w-4 text-xbox-neon transition-transform group-hover:translate-y-0.5" />
+              </button>
+              <span className="font-mono text-[11px] text-white/45">
+                Exibindo {visibleItems.length} de {items.length} títulos
+              </span>
+            </div>
+          )}
+        </>
       ) : (
-        <EmptyStrip text="Nenhuma oferta ativa encontrada nesta listagem no momento." />
+        <EmptyStrip
+          text={
+            baseItems.length > 0
+              ? 'Nenhum título encontrado para essa combinação de filtros.'
+              : 'Nenhuma oferta ativa encontrada nesta listagem no momento.'
+          }
+          actionLabel={baseItems.length > 0 ? 'Limpar filtros' : null}
+          onAction={baseItems.length > 0 ? resetFilters : null}
+        />
       )}
     </section>
   );
 }
 
 function GamePassSection({ portal, loading, nowMs, filter, setFilter }) {
-  const items = useMemo(() => {
+  const [catalogFilters, setCatalogFilters] = useState(() =>
+    createCatalogFilterState('featured')
+  );
+
+  const baseItems = useMemo(() => {
     if (!portal) return [];
     if (filter === 'recent') return portal.recentGp || [];
     if (filter === 'leavingSoon') return portal.leavingSoonGp || [];
     return portal.comingSoonGp || [];
   }, [portal, filter]);
+
+  const items = useMemo(
+    () => applyCatalogFilters(baseItems, catalogFilters),
+    [baseItems, catalogFilters]
+  );
+
+  const resetFilters = () => setCatalogFilters(createCatalogFilterState('featured'));
 
   return (
     <section className="mt-6">
@@ -859,6 +994,7 @@ function GamePassSection({ portal, loading, nowMs, filter, setFilter }) {
                 key={btn.id}
                 type="button"
                 onClick={() => setFilter(btn.id)}
+                aria-pressed={active}
                 className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition sm:px-3.5 sm:py-1.5 sm:text-xs ${
                   active
                     ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
@@ -871,10 +1007,23 @@ function GamePassSection({ portal, loading, nowMs, filter, setFilter }) {
             );
           })}
         </div>
-        <span className="liquid-glass-subtle rounded-full px-3 py-1 font-mono text-xs text-white/60">
-          {items.length} títulos
-        </span>
+        {!loading && (
+          <span className="liquid-glass-subtle rounded-full px-3 py-1 font-mono text-xs text-white/60">
+            {items.length} {items.length === 1 ? 'título' : 'títulos'}
+          </span>
+        )}
       </div>
+
+      <CatalogFilterBar
+        games={baseItems}
+        filteredCount={items.length}
+        value={catalogFilters}
+        onChange={setCatalogFilters}
+        onReset={resetFilters}
+        defaultSort="featured"
+        sortOptions={['featured', 'releaseDesc', 'rating', 'priceAsc', 'discount', 'alpha']}
+        searchPlaceholder="Buscar no Game Pass por jogo, estúdio ou gênero..."
+      />
 
       {loading ? (
         <EditorialSkeleton count={6} columns={3} />
@@ -895,7 +1044,15 @@ function GamePassSection({ portal, loading, nowMs, filter, setFilter }) {
           ))}
         </div>
       ) : (
-        <EmptyStrip text="Catálogo Game Pass indisponível no momento." />
+        <EmptyStrip
+          text={
+            baseItems.length > 0
+              ? 'Nenhum título do Game Pass encontrado para essa combinação de filtros.'
+              : 'Catálogo Game Pass indisponível no momento.'
+          }
+          actionLabel={baseItems.length > 0 ? 'Limpar filtros' : null}
+          onAction={baseItems.length > 0 ? resetFilters : null}
+        />
       )}
     </section>
   );
@@ -1047,11 +1204,22 @@ function TimelineSkeleton() {
   );
 }
 
-function EmptyStrip({ text }) {
+function EmptyStrip({ text, actionLabel = null, onAction = null }) {
   return (
-    <div className="mt-5 flex items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-[#141a16]/80 p-5 text-sm text-neutral-300/75">
-      <Clock className="h-4 w-4 shrink-0 text-neutral-400" />
-      <span>{text}</span>
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#141a16]/80 p-5 text-sm text-neutral-300/75">
+      <div className="flex items-center gap-2.5">
+        <Clock className="h-4 w-4 shrink-0 text-neutral-400" />
+        <span>{text}</span>
+      </div>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="liquid-glass-subtle rounded-full border border-xbox-neon/35 bg-xbox-green/20 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:border-xbox-neon/60 hover:bg-xbox-green/35"
+        >
+          {actionLabel}
+        </button>
+      )}
     </div>
   );
 }

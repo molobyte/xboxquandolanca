@@ -307,9 +307,21 @@ export function mapProduct(p) {
   const { date, tba } = extractReleaseDate(p);
   const price = extractPrice(p);
 
-  const features = (p.Properties?.Attributes || [])
+  const rawAttributes = p.Properties?.Attributes || [];
+  const hasXpaAttr = rawAttributes.some((a) => a.Name === 'XPA');
+  const hasXpaSku = (p.DisplaySkuAvailabilities || []).some((s) =>
+    Boolean(s.Sku?.Properties?.XboxXPA)
+  );
+  const playAnywhere = Boolean(hasXpaAttr || p.Properties?.XboxXPA || hasXpaSku);
+
+  const featuresList = rawAttributes
     .map((a) => FEATURE_LABELS[a.Name])
     .filter(Boolean);
+  if (playAnywhere && !featuresList.includes('Xbox Play Anywhere')) {
+    featuresList.push('Xbox Play Anywhere');
+  }
+  const features = [...new Set(featuresList)];
+  const cloudGaming = features.includes('Jogos na nuvem');
 
   const selfId = p.ProductId?.toUpperCase() || null;
   const relatedProducts = market.RelatedProducts || [];
@@ -370,9 +382,11 @@ export function mapProduct(p) {
     ageRating: classInd?.RatingId?.split(':')[1] || null,
     price,
     inGamePass: extractInGamePass(p),
+    playAnywhere,
+    cloudGaming,
     downloadSizeBytes: extractDownloadSize(p),
     platforms: extractPlatforms(p),
-    features: [...new Set(features)],
+    features,
     bundleIds,
     parentIds,
     editionIds,
